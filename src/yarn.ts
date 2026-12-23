@@ -1,3 +1,5 @@
+import type { YarnMode } from './config';
+
 /** Yarn palettes from the knitted-page demo: bg / ink / accent per colourway. */
 export interface Colourway {
   name: string;
@@ -13,8 +15,12 @@ export const COLOURWAYS: Colourway[] = [
   { name: 'green-cream', bg: '#2c5a47', ink: '#f1e7d0', accent: '#e7ae45' },
 ];
 
-/** Stable per-user yarn: same chatter, same colourway, every session. */
-export function colourwayFor(username: string): Colourway {
+/** Stable per-user yarn: same chatter, same colourway, every session.
+ * A named yarn mode knits everyone from the same ball instead. */
+export function colourwayFor(username: string, yarn: YarnMode = 'per-user'): Colourway {
+  if (yarn !== 'per-user') {
+    return COLOURWAYS.find((colourway) => colourway.name === yarn) ?? COLOURWAYS[0];
+  }
   let hash = 0;
   for (let i = 0; i < username.length; i++) {
     hash = (hash * 31 + username.charCodeAt(i)) >>> 0;

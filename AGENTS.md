@@ -19,8 +19,14 @@ directly; refresh it from the upstream checkout like sketchy-chat does.
   `src/knitRender.ts` stitch-samples it. No HTML-in-Canvas (OBS CEF).
 - Keep text legible at stream scale; stitch gauge changes need a visual check.
 - Respect `prefers-reduced-motion` and `?motion=reduce`.
-- Config is URL params only (`src/config.ts`); demo mode is synthetic
-  (`src/demo.ts`), no provider APIs.
+- Config is URL params (`src/config.ts`, only non-defaults serialized);
+  the pattern-book panel (`src/SettingsPanel.tsx`) edits it live and the
+  setup view persists it to localStorage — stored settings must never
+  override an OBS overlay URL. Patterns () are style-only
+bundles (no platform/channel/demo/panel) — built-ins plus user patterns in
+versioned localStorage with JSON export/import, sketchy-chat PresetManager
+style. Demo mode is synthetic (`src/demo.ts`),
+  no provider APIs.
 
 ## Quick Reference
 

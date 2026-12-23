@@ -21,10 +21,18 @@ pnpm install
 pnpm dev
 ```
 
-Open `http://localhost:3100`, pick a platform and channel, and paste the
-generated URL into an OBS Browser Source (transparent background).
-`http://localhost:3100/?demo=1` runs the synthetic demo — no live chat
-needed.
+Open `http://localhost:3100` for the pattern book: pick a platform and
+channel, choose your yarn and gauge while a live demo preview re-knits,
+then copy the generated URL into an OBS Browser Source. Every setting is
+encoded in the URL (only non-defaults, so it stays short); the setup view
+also remembers your pattern in localStorage. The pattern book opens with
+**patterns** — built-ins (Cozy Default, Chunky Scarf, Fine Lace, Fair Isle
+Night, Speed Knit, Slow Sunday) plus your own saved patterns (versioned
+localStorage, rename/delete, copy/paste JSON export/import). Patterns are
+style only: applying one never changes platform, channel, or demo mode, and
+the OBS URL updates immediately. `?demo=1` runs the synthetic
+demo — no live chat needed — and `?panel=1` opens the pattern book over
+any overlay (never include it in OBS).
 
 ## URL parameters
 
@@ -36,7 +44,17 @@ needed.
 | `max` | max swatches before oldest unravel | 12 |
 | `ttl` | seconds before a message unravels (0 = keep) | 45 |
 | `width` | overlay width in px | 440 |
-| `motion` | `reduce` to skip knit/unravel animation | OS setting |
+| `motion` | `auto`, `full`, or `reduce` (skip knit/unravel animation) | `auto` |
+| `font` | body text size in px | 18.5 |
+| `gauge` | stitch width in px (chunkiness) | 3.6 |
+| `knit` / `unravel` | knit-in / unravel time in ms | 900 / 1100 |
+| `yarn` | `per-user` or one colourway for everyone (`cream-navy`, `navy-cream`, `red-cream`, `green-cream`) | `per-user` |
+| `bg` | backdrop: `transparent`, `cream`, `navy`, `red`, `green` | `transparent` |
+| `needles` | `0` hides needles, trailing yarn and yarn ball | on |
+| `bands` | `0` hides fair-isle mod/sub bands | on |
+| `time` | `1` shows timestamps | off |
+| `align` | newest swatch at `bottom` or `top` | `bottom` |
+| `panel` | `1` opens the pattern book over the overlay | off |
 
 ## Scripts
 
