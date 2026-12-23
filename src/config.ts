@@ -38,8 +38,8 @@ export const DEFAULT_CONFIG: KnitConfig = {
   maxMessages: 12,
   ttlSeconds: 45,
   width: 440,
-  fontSize: 18.5,
-  gauge: 3.6,
+  fontSize: 19.5,
+  gauge: 3.0,
   knitMs: 900,
   unravelMs: 1100,
   yarn: 'per-user',
@@ -51,6 +51,14 @@ export const DEFAULT_CONFIG: KnitConfig = {
   motion: 'auto',
   panel: false,
 };
+
+/** Stitches wider than this share of the font size swallow letterforms:
+ * gauge is clamped to it so no setting combo knits illegible text. */
+export const MAX_GAUGE_RATIO = 0.19;
+
+export function legibleGauge(fontSize: number, gauge: number): number {
+  return Math.round(Math.min(gauge, fontSize * MAX_GAUGE_RATIO) * 100) / 100;
+}
 
 const clamp = (value: number, min: number, max: number, fallback: number) =>
   Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
@@ -74,7 +82,7 @@ const oneOf = <T extends string>(params: URLSearchParams, key: string, allowed: 
  * Only non-default settings are serialized, so OBS URLs stay short. */
 export function parseConfig(search: string, base: KnitConfig = DEFAULT_CONFIG): KnitConfig {
   const params = new URLSearchParams(search);
-  return {
+  const config: KnitConfig = {
     platform: oneOf(params, 'platform', ['twitch', 'kick'], base.platform),
     channel: params.has('channel')
       ? (params.get('channel') ?? '').trim().replace(/^#/, '').toLowerCase()
@@ -97,6 +105,8 @@ export function parseConfig(search: string, base: KnitConfig = DEFAULT_CONFIG): 
     motion: oneOf(params, 'motion', ['auto', 'reduce', 'full'], base.motion),
     panel: bool(params, 'panel', base.panel),
   };
+  config.gauge = legibleGauge(config.fontSize, config.gauge);
+  return config;
 }
 
 export function configParams(config: KnitConfig): URLSearchParams {

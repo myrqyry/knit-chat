@@ -15,8 +15,8 @@ describe('parseConfig', () => {
   });
   it('defaults match the original overlay', () => {
     const config = parseConfig('?demo=1');
-    expect(config.gauge).toBe(3.6);
-    expect(config.fontSize).toBe(18.5);
+    expect(config.gauge).toBe(3.0);
+    expect(config.fontSize).toBe(19.5);
     expect(config.knitMs).toBe(900);
     expect(config.unravelMs).toBe(1100);
     expect(config.yarn).toBe('per-user');
@@ -30,7 +30,7 @@ describe('parseConfig', () => {
     const config = parseConfig(
       '?demo=1&gauge=99&font=2&knit=10&unravel=99999&yarn=red-cream&bg=navy' +
       '&needles=0&bands=0&time=1&align=top&motion=full');
-    expect(config.gauge).toBe(7);
+    expect(config.gauge).toBe(2.47); // legibility clamp: 13px font caps gauge
     expect(config.fontSize).toBe(13);
     expect(config.knitMs).toBe(150);
     expect(config.unravelMs).toBe(4000);
@@ -65,7 +65,7 @@ describe('overlayUrl', () => {
       ttlSeconds: 0,
       width: 560,
       fontSize: 22,
-      gauge: 5,
+      gauge: 4.1,
       knitMs: 1600,
       unravelMs: 700,
       yarn: 'green-cream' as const,

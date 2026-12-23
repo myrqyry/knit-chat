@@ -11,6 +11,9 @@ const SAMPLES: Array<[string, string, string[]?]> = [
   ['sub_sam', 'patterned band gang checking in', ['subscriber']],
   ['purl_jam', 'knit one, purl two, raid incoming'],
   ['grandma_approved', 'finally, a chat overlay with proper tension'],
+  ['CAPS_LOCK_KAREN', 'WAIT. 100% LEGIBLE?! (mostly)'],
+  ['number_cruncher', 'gg 12-3, 4,096 stitches & counting...'],
+  ['longwordlarry', 'antidisestablishmentarianism-floccinaucinihilipilification'],
 ];
 
 export function demoMessage(index: number): ChatMessage {

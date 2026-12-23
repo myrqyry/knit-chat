@@ -45,8 +45,8 @@ any overlay (never include it in OBS).
 | `ttl` | seconds before a message unravels (0 = keep) | 45 |
 | `width` | overlay width in px | 440 |
 | `motion` | `auto`, `full`, or `reduce` (skip knit/unravel animation) | `auto` |
-| `font` | body text size in px | 18.5 |
-| `gauge` | stitch width in px (chunkiness) | 3.6 |
+| `font` | body text size in px | 19.5 |
+| `gauge` | stitch width in px (chunkiness) | 3.0 (clamped to 19% of font) |
 | `knit` / `unravel` | knit-in / unravel time in ms | 900 / 1100 |
 | `yarn` | `per-user` or one colourway for everyone (`cream-navy`, `navy-cream`, `red-cream`, `green-cream`) | `per-user` |
 | `bg` | backdrop: `transparent`, `cream`, `navy`, `red`, `green` | `transparent` |

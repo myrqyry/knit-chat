@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import type { ChatMessage } from '@myrqyry/chatbus';
 import type { KnitConfig } from './config';
-import { layoutCard, renderKnit } from './knitRender';
+import { invalidateKnitCache, layoutCard, renderKnit } from './knitRender';
 
 interface Props {
   message: ChatMessage;
@@ -40,7 +40,7 @@ export const KnitMessage: React.FC<Props> = ({
     const flatCtx = flat.getContext('2d', { willReadFrequently: true })!;
     flatCtx.scale(2, 2);
     const images = new Map<string, HTMLImageElement>();
-    const paint = () => card.paintFlat(flatCtx, images);
+    const paint = () => { card.paintFlat(flatCtx, images); invalidateKnitCache(flat); };
     paint();
     for (const url of card.emoteUrls) {
       const image = new Image();

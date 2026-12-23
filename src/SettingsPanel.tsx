@@ -107,7 +107,7 @@ export const SettingsPanel: React.FC<Props> = ({ config, onChange }) => {
           ))}
         </div>
       </fieldset>
-      <Slider label="Stitch gauge (chunkiness)" value={config.gauge} min={2.2} max={7} step={0.1}
+      <Slider label="Stitch gauge (chunkiness)" value={config.gauge} min={2.2} max={Math.max(2.2, Math.floor(config.fontSize * 0.19 * 10) / 10)} step={0.1}
         format={(v) => `${v.toFixed(1)}px stitches`}
         onChange={(gauge) => onChange({ gauge })} />
       <Slider label="Text size" value={config.fontSize} min={13} max={30} step={0.5}

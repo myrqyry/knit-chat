@@ -38,7 +38,7 @@ export const BUILTIN_PATTERNS: Pattern[] = [
     name: 'Chunky Scarf',
     blurb: 'Big stitches, big text, reads from across the room.',
     style: style({
-      gauge: 5.6, fontSize: 24, width: 520, maxMessages: 8,
+      gauge: 4.6, fontSize: 26, width: 520, maxMessages: 8,
       knitMs: 1200, unravelMs: 1400, ttlSeconds: 60,
     }),
   },
@@ -47,7 +47,7 @@ export const BUILTIN_PATTERNS: Pattern[] = [
     name: 'Fine Lace',
     blurb: 'Fine gauge, small text, lots of swatches on the needles.',
     style: style({
-      gauge: 2.4, fontSize: 14.5, width: 380, maxMessages: 20,
+      gauge: 2.4, fontSize: 15, width: 380, maxMessages: 20,
       knitMs: 600, unravelMs: 800, ttlSeconds: 90, needles: false,
     }),
   },
@@ -57,7 +57,7 @@ export const BUILTIN_PATTERNS: Pattern[] = [
     blurb: 'Navy knit backdrop, patterned bands, timestamps in the row.',
     style: style({
       backdrop: 'navy', bands: true, timestamps: true,
-      gauge: 4, fontSize: 19, knitMs: 1100, unravelMs: 1300,
+      gauge: 3.4, fontSize: 19.5, knitMs: 1100, unravelMs: 1300,
     }),
   },
   {
@@ -66,7 +66,7 @@ export const BUILTIN_PATTERNS: Pattern[] = [
     blurb: 'For busy chat — stitches fly in, swatches move on fast.',
     style: style({
       knitMs: 250, unravelMs: 300, ttlSeconds: 15, maxMessages: 16,
-      gauge: 3.2, fontSize: 17,
+      gauge: 2.9, fontSize: 18,
     }),
   },
   {
@@ -75,7 +75,7 @@ export const BUILTIN_PATTERNS: Pattern[] = [
     blurb: 'Cream backdrop, unhurried needles, swatches linger.',
     style: style({
       backdrop: 'cream', yarn: 'green-cream', knitMs: 2200, unravelMs: 2600,
-      ttlSeconds: 180, maxMessages: 8, gauge: 4.2, fontSize: 20, width: 480,
+      ttlSeconds: 180, maxMessages: 8, gauge: 3.8, fontSize: 21, width: 480,
     }),
   },
 ];
