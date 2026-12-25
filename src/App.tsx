@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import {
   clampConfig, loadStoredConfig, parseConfig, storeConfig,
   type Backdrop, type KnitConfig,
@@ -49,12 +49,17 @@ export const App: React.FC = () => {
   const patch = (change: Partial<KnitConfig>) =>
     setConfig((previous) => clampConfig({ ...previous, ...change }, previous));
 
+  // Defer width updates for the live swatch canvases so continuous slider
+  // drags stay responsive and React can interrupt stale re-rasterizations.
+  const previewWidth = useDeferredValue(config.width);
+  const renderWidth = showPanel ? previewWidth : config.width;
+
   const overlay = (
     <main
       aria-live="polite"
       style={{
-        width: config.width,
-        maxWidth: '100%',
+        width: renderWidth,
+        maxWidth: showPanel ? undefined : '100%',
         padding: 8,
         boxSizing: 'border-box',
         height: showPanel ? undefined : '100%',
@@ -62,6 +67,7 @@ export const App: React.FC = () => {
         minHeight: 0,
         overflow: 'hidden',
         flex: showPanel ? '0 1 auto' : undefined,
+        flexShrink: 0,
         background: BACKDROPS[config.backdrop],
         backgroundImage: config.backdrop === 'transparent' ? undefined :
           'repeating-linear-gradient(45deg, rgba(0,0,0,.13) 0 2px, transparent 2px 7px),' +
@@ -90,7 +96,7 @@ export const App: React.FC = () => {
           <KnitMessage
             key={message.id}
             message={message}
-            width={config.width - 16}
+            width={renderWidth - 16}
             unravelAt={unravelAt}
             reducedMotion={reducedMotion}
             config={config}
@@ -124,14 +130,14 @@ export const App: React.FC = () => {
       className="knit-panel"
       style={{
         display: 'flex', gap: 22, flexWrap: 'nowrap', alignItems: 'stretch',
-        justifyContent: 'center', padding: '20px 16px', boxSizing: 'border-box',
+        justifyContent: 'flex-start', padding: '20px 16px', boxSizing: 'border-box',
         overflow: 'hidden',
         background: '#14171f',
         color: '#ece4d3',
       }}
     >
       <div style={{
-        flex: '1 1 480px', maxWidth: 620, minWidth: 300,
+        flex: '0 0 clamp(320px, 42vw, 560px)', minWidth: 0,
         minHeight: 0, height: '100%', display: 'flex', flexDirection: 'column',
       }}>
         <SettingsPanel config={config} onChange={patch} />
@@ -139,9 +145,9 @@ export const App: React.FC = () => {
       <div
         aria-label="Live preview"
         style={{
-          flex: '0 1 auto', minWidth: 0, minHeight: 0, height: '100%',
+          flex: '1 1 0', minWidth: 0, minHeight: 0, height: '100%',
           display: 'flex', flexDirection: 'column', alignItems: 'flex-start',
-          overflow: 'hidden',
+          overflowX: 'auto', overflowY: 'hidden',
         }}
       >
         <p style={{
