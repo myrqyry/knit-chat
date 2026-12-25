@@ -15,6 +15,13 @@ const BACKDROPS: Record<Backdrop, string> = {
   green: '#2c5a47',
 };
 
+/** Determine whether the pattern-book panel should start open based on the
+ * URL query string alone, so localStorage or live typing never hides it. */
+export function initialPanelOpen(search: string): boolean {
+  const fromUrl = parseConfig(search);
+  return (!fromUrl.channel && !fromUrl.demo) || fromUrl.panel;
+}
+
 export const App: React.FC = () => {
   // URL params describe an overlay fully. localStorage only seeds the
   // setup view (no channel, no demo), sketchy-chat style, so a stored
@@ -26,9 +33,9 @@ export const App: React.FC = () => {
     }
     return fromUrl;
   });
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(() => initialPanelOpen(window.location.search));
   const setupView = !config.channel && !config.demo;
-  const showPanel = setupView || config.panel || panelOpen;
+  const showPanel = panelOpen;
 
   useEffect(() => {
     if (showPanel) storeConfig(config);
