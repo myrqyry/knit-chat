@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import {
-  DEFAULT_CONFIG, overlayUrl,
-  type AlignMode, type Backdrop, type KnitConfig, type MotionMode, type Platform, type YarnMode,
+  DEFAULT_CONFIG, fieldBounds, legibleGauge, overlayUrl,
+  type AlignMode, type Backdrop, type EmoteSnapMode, type KnitConfig,
+  type MotionMode, type Platform, type StitchPattern, type YarnMode,
 } from './config';
+import { STITCH_PATTERNS } from './knitRender';
 import { COLOURWAYS } from './yarn';
 import {
   BUILTIN_PATTERNS, applyPattern, deletePattern, exportPatternJson,
@@ -107,27 +109,58 @@ export const SettingsPanel: React.FC<Props> = ({ config, onChange }) => {
           ))}
         </div>
       </fieldset>
-      <Slider label="Stitch gauge (chunkiness)" value={config.gauge} min={2.2} max={Math.max(2.2, Math.floor(config.fontSize * 0.19 * 10) / 10)} step={0.1}
+      <div style={rowStyle}>
+        <label style={fieldStyle}>
+          Stitch pattern
+          <select
+            value={config.stitch}
+            onChange={(event) => onChange({ stitch: event.target.value as StitchPattern })}
+            style={inputStyle}
+          >
+            {STITCH_PATTERNS.map((spec) => (
+              <option key={spec.id} value={spec.id}>{spec.label}</option>
+            ))}
+          </select>
+        </label>
+        <label style={fieldStyle}>
+          Emote colourwork
+          <select
+            value={config.emoteSnap}
+            onChange={(event) => onChange({ emoteSnap: event.target.value as EmoteSnapMode })}
+            style={inputStyle}
+          >
+            <option value="colourwork">True colourwork</option>
+            <option value="yarn">Yarn-snapped (3-yarn)</option>
+          </select>
+        </label>
+      </div>
+      <Slider
+        label="Stitch gauge (chunkiness)"
+        value={config.gauge}
+        min={fieldBounds('gauge').min}
+        max={Math.max(fieldBounds('gauge').min, legibleGauge(config.fontSize, fieldBounds('gauge').max))}
+        step={fieldBounds('gauge').step}
         format={(v) => `${v.toFixed(1)}px stitches`}
-        onChange={(gauge) => onChange({ gauge })} />
-      <Slider label="Text size" value={config.fontSize} min={13} max={30} step={0.5}
+        onChange={(gauge) => onChange({ gauge })}
+      />
+      <Slider label="Text size" value={config.fontSize} {...fieldBounds('fontSize')}
         format={(v) => `${v}px`}
-        onChange={(fontSize) => onChange({ fontSize })} />
-      <Slider label="Panel width" value={config.width} min={260} max={900} step={10}
+        onChange={(fontSize) => onChange({ fontSize, gauge: legibleGauge(fontSize, config.gauge) })} />
+      <Slider label="Panel width" value={config.width} {...fieldBounds('width')}
         format={(v) => `${v}px`}
         onChange={(width) => onChange({ width })} />
 
       <h2 style={headingStyle}>🪡 The knitting</h2>
-      <Slider label="Knit-in time" value={config.knitMs} min={150} max={4000} step={50}
+      <Slider label="Knit-in time" value={config.knitMs} {...fieldBounds('knitMs')}
         format={(v) => `${(v / 1000).toFixed(2)}s`}
         onChange={(knitMs) => onChange({ knitMs })} />
-      <Slider label="Unravel time" value={config.unravelMs} min={150} max={4000} step={50}
+      <Slider label="Unravel time" value={config.unravelMs} {...fieldBounds('unravelMs')}
         format={(v) => `${(v / 1000).toFixed(2)}s`}
         onChange={(unravelMs) => onChange({ unravelMs })} />
-      <Slider label="Swatches on the needles (max)" value={config.maxMessages} min={1} max={40} step={1}
+      <Slider label="Swatches on the needles (max)" value={config.maxMessages} {...fieldBounds('maxMessages')}
         format={(v) => `${v}`}
         onChange={(maxMessages) => onChange({ maxMessages })} />
-      <Slider label="Keep each swatch (0 = forever)" value={config.ttlSeconds} min={0} max={600} step={5}
+      <Slider label="Keep each swatch (0 = forever)" value={config.ttlSeconds} {...fieldBounds('ttlSeconds')}
         format={(v) => (v === 0 ? 'forever' : `${v}s`)}
         onChange={(ttlSeconds) => onChange({ ttlSeconds })} />
       <div style={rowStyle}>

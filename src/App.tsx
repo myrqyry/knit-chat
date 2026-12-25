@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  loadStoredConfig, parseConfig, storeConfig,
+  clampConfig, loadStoredConfig, parseConfig, storeConfig,
   type Backdrop, type KnitConfig,
 } from './config';
 import { KnitMessage } from './KnitMessage';
@@ -47,7 +47,7 @@ export const App: React.FC = () => {
   const { messages, state, error, remove } = useKnitChat(effective);
 
   const patch = (change: Partial<KnitConfig>) =>
-    setConfig((previous) => ({ ...previous, ...change }));
+    setConfig((previous) => clampConfig({ ...previous, ...change }, previous));
 
   const overlay = (
     <main

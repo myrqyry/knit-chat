@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CONFIG, overlayUrl, parseConfig } from './config';
+import {
+  CONFIG_SCHEMA, DEFAULT_CONFIG, clampConfig, fieldBounds, overlayUrl, parseConfig,
+} from './config';
 import { colourwayFor, isPatternedBand } from './yarn';
 
 describe('parseConfig', () => {
@@ -10,8 +12,11 @@ describe('parseConfig', () => {
     expect(config.maxMessages).toBe(40);
     expect(config.ttlSeconds).toBe(0);
   });
-  it('demo mode needs no channel', () => {
+  it('parses demo consistently with strict booleans', () => {
     expect(parseConfig('?demo=1').demo).toBe(true);
+    expect(parseConfig('?demo=0').demo).toBe(false);
+    expect(parseConfig('?demo=false').demo).toBe(false);
+    expect(parseConfig('?demo=false', { ...DEFAULT_CONFIG, demo: true }).demo).toBe(false);
   });
   it('defaults match the original overlay', () => {
     const config = parseConfig('?demo=1');
@@ -20,21 +25,25 @@ describe('parseConfig', () => {
     expect(config.knitMs).toBe(900);
     expect(config.unravelMs).toBe(1100);
     expect(config.yarn).toBe('per-user');
+    expect(config.stitch).toBe('stockinette');
+    expect(config.emoteSnap).toBe('colourwork');
     expect(config.backdrop).toBe('transparent');
     expect(config.needles).toBe(true);
     expect(config.bands).toBe(true);
     expect(config.align).toBe('bottom');
     expect(config.motion).toBe('auto');
   });
-  it('parses and clamps pattern-book settings', () => {
+  it('parses and clamps pattern-book settings including stitch and emoteSnap', () => {
     const config = parseConfig(
-      '?demo=1&gauge=99&font=2&knit=10&unravel=99999&yarn=red-cream&bg=navy' +
-      '&needles=0&bands=0&time=1&align=top&motion=full');
+      '?demo=1&gauge=99&font=2&knit=10&unravel=99999&yarn=red-cream&stitch=garter' +
+      '&emoteSnap=yarn&bg=navy&needles=0&bands=0&time=1&align=top&motion=full');
     expect(config.gauge).toBe(2.47); // legibility clamp: 13px font caps gauge
     expect(config.fontSize).toBe(13);
     expect(config.knitMs).toBe(150);
     expect(config.unravelMs).toBe(4000);
     expect(config.yarn).toBe('red-cream');
+    expect(config.stitch).toBe('garter');
+    expect(config.emoteSnap).toBe('yarn');
     expect(config.backdrop).toBe('navy');
     expect(config.needles).toBe(false);
     expect(config.bands).toBe(false);
@@ -43,20 +52,44 @@ describe('parseConfig', () => {
     expect(config.motion).toBe('full');
   });
   it('rejects unknown enum values', () => {
-    const config = parseConfig('?demo=1&yarn=plaid&bg=glitter&align=sideways&motion=spin');
+    const config = parseConfig(
+      '?demo=1&yarn=plaid&stitch=crochet&emoteSnap=neon&bg=glitter&align=sideways&motion=spin',
+    );
     expect(config.yarn).toBe('per-user');
+    expect(config.stitch).toBe('stockinette');
+    expect(config.emoteSnap).toBe('colourwork');
     expect(config.backdrop).toBe('transparent');
     expect(config.align).toBe('bottom');
     expect(config.motion).toBe('auto');
   });
 });
 
+describe('CONFIG_SCHEMA, clampConfig & fieldBounds', () => {
+  it('re-clamps gauge live when fontSize shrinks', () => {
+    const chunky = clampConfig({ fontSize: 26, gauge: 4.6 });
+    expect(chunky.gauge).toBe(4.6);
+    const shrunk = clampConfig({ fontSize: 13 }, chunky);
+    expect(shrunk.fontSize).toBe(13);
+    expect(shrunk.gauge).toBe(2.47);
+  });
+
+  it('exposes exact schema bounds for SettingsPanel sliders', () => {
+    expect(fieldBounds('gauge')).toEqual({
+      min: CONFIG_SCHEMA.gauge.min,
+      max: CONFIG_SCHEMA.gauge.max,
+      step: CONFIG_SCHEMA.gauge.step,
+    });
+    expect(fieldBounds('fontSize')).toEqual({ min: 13, max: 30, step: 0.5 });
+    expect(fieldBounds('maxMessages')).toEqual({ min: 1, max: 40, step: 1 });
+  });
+});
+
 describe('overlayUrl', () => {
-  it('serializes only non-default settings', () => {
+  it('serializes only non-default settings (omitting default stitch & emoteSnap)', () => {
     const url = overlayUrl({ ...DEFAULT_CONFIG, channel: 'someone' }, 'http://localhost:3100');
     expect(url).toBe('http://localhost:3100/?platform=twitch&channel=someone');
   });
-  it('round-trips a full pattern', () => {
+  it('round-trips a full pattern including stitch and emoteSnap', () => {
     const config = {
       ...DEFAULT_CONFIG,
       platform: 'kick' as const,
@@ -69,6 +102,8 @@ describe('overlayUrl', () => {
       knitMs: 1600,
       unravelMs: 700,
       yarn: 'green-cream' as const,
+      stitch: 'seed' as const,
+      emoteSnap: 'yarn' as const,
       backdrop: 'cream' as const,
       needles: false,
       bands: false,
@@ -77,6 +112,8 @@ describe('overlayUrl', () => {
       motion: 'reduce' as const,
     };
     const url = overlayUrl(config, 'http://localhost:3100');
+    expect(url).toContain('stitch=seed');
+    expect(url).toContain('emoteSnap=yarn');
     expect(parseConfig(new URL(url).search)).toEqual(config);
   });
 });

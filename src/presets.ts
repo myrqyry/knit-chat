@@ -1,5 +1,5 @@
 import {
-  DEFAULT_CONFIG, configParams, parseConfig, type KnitConfig,
+  DEFAULT_CONFIG, STYLE_KEYS, clampConfig, type KnitConfig,
 } from './config';
 
 /** A pattern is the style half of the config — everything except the
@@ -81,28 +81,34 @@ export const BUILTIN_PATTERNS: Pattern[] = [
 ];
 
 export function styleFromConfig(config: KnitConfig): PatternStyle {
-  const { platform: _p, channel: _c, demo: _d, panel: _panel, ...rest } = config;
-  return rest;
+  const out = {} as Record<string, unknown>;
+  for (const key of STYLE_KEYS) {
+    out[key] = config[key];
+  }
+  return out as unknown as PatternStyle;
 }
 
 /** Apply a pattern's style, preserving platform/channel/demo/panel. */
 export function applyPattern(config: KnitConfig, patternStyle: PatternStyle): KnitConfig {
-  return { ...config, ...patternStyle };
+  return { ...config, ...sanitizeStyle(patternStyle) };
 }
 
 export function styleMatches(config: KnitConfig, patternStyle: PatternStyle): boolean {
   const current = styleFromConfig(config);
-  return (Object.keys(patternStyle) as Array<keyof PatternStyle>)
-    .every((key) => current[key] === patternStyle[key]);
+  return STYLE_KEYS.every((key) => current[key] === patternStyle[key]);
 }
 
-/** Clamp/validate an untrusted style object through the same URL-param
- * round-trip stored settings use, so bad values land on defaults. */
+/** Clamp/validate an untrusted style object directly against CONFIG_SCHEMA,
+ * stripping any connection/UI keys and landing invalid values on defaults. */
 export function sanitizeStyle(input: unknown): PatternStyle {
-  const partial = (input && typeof input === 'object')
-    ? input as Partial<PatternStyle> : {};
-  const merged: KnitConfig = { ...DEFAULT_CONFIG, ...partial, demo: false, panel: false };
-  return styleFromConfig(parseConfig(configParams(merged).toString()));
+  const raw = (input && typeof input === 'object')
+    ? input as Record<string, unknown>
+    : {};
+  const picked: Partial<Record<keyof KnitConfig, unknown>> = {};
+  for (const key of STYLE_KEYS) {
+    if (key in raw) picked[key] = raw[key];
+  }
+  return styleFromConfig(clampConfig(picked, DEFAULT_CONFIG));
 }
 
 /** User patterns, sketchy-chat style: versioned JSON in localStorage. */

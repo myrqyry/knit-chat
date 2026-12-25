@@ -1,5 +1,5 @@
 import type { ChatMessage } from '@myrqyry/chatbus';
-import type { YarnMode } from './config';
+import type { EmoteSnapMode, StitchPattern, YarnMode } from './config';
 import { colourwayFor, isPatternedBand, type Colourway } from './yarn';
 
 // === Stitch geometry ===
@@ -21,6 +21,18 @@ export interface CardOptions {
   timestamps: boolean;
 }
 
+export interface EmoteRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  url: string;
+}
+
+export interface PaintFlatOptions {
+  skipEmotes?: boolean;
+}
+
 interface Token {
   kind: 'text' | 'emote';
   text: string;
@@ -34,8 +46,16 @@ export interface KnitCard {
   colourway: Colourway;
   patterned: boolean;
   /** Paint the flat card (text/emotes/bands) that stitches sample from. */
-  paintFlat: (ctx: CanvasRenderingContext2D, images: Map<string, HTMLImageElement>) => void;
+  paintFlat: (
+    ctx: CanvasRenderingContext2D,
+    images: Map<string, HTMLImageElement>,
+    options?: PaintFlatOptions,
+  ) => void;
   emoteUrls: string[];
+  /** Bounding boxes of every emote token in card CSS coordinates. */
+  emoteRects: EmoteRect[];
+  /** Subset of emoteRects whose image was actually drawn in the latest paintFlat. */
+  activeEmoteRects: EmoteRect[];
 }
 
 function tokenize(
@@ -78,7 +98,7 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
   const scratch = document.createElement('canvas').getContext('2d')!;
   scratch.font = bodyFont;
   setLetterSpacing(scratch, '0.2px');
-  const inner = width - PAD * 2;
+  const inner = Math.max(20, width - PAD * 2);
   const tokens = tokenize(message, (text) => scratch.measureText(text).width, emoteSize, inner);
   const lines: Token[][] = [[]];
   let lineWidth = 0;
@@ -99,7 +119,27 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
     ? new Date(message.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     : '';
 
-  const paintFlat = (ctx: CanvasRenderingContext2D, images: Map<string, HTMLImageElement>) => {
+  const emoteRects: EmoteRect[] = [];
+  lines.forEach((line, index) => {
+    let x = PAD;
+    const y = bandH + nameH + 2 + index * lineH;
+    for (const token of line) {
+      if (token.kind === 'emote' && token.url) {
+        emoteRects.push({ x, y: y - 2, w: emoteSize, h: emoteSize, url: token.url });
+      }
+      x += token.width;
+    }
+  });
+  const activeEmoteRects: EmoteRect[] = [];
+
+  const paintFlat = (
+    ctx: CanvasRenderingContext2D,
+    images: Map<string, HTMLImageElement>,
+    paintOptions?: PaintFlatOptions,
+  ) => {
+    const skipEmotes = paintOptions?.skipEmotes === true;
+    activeEmoteRects.length = 0;
+
     ctx.fillStyle = colourway.bg;
     ctx.fillRect(0, 0, width, height);
     // Fair-isle bands: alternating accent/ink diamonds, one per stitch pair.
@@ -141,9 +181,10 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
       const y = bandH + nameH + 2 + index * lineH;
       for (const token of line) {
         if (token.kind === 'emote' && token.url) {
-          const image = images.get(token.url);
+          const image = skipEmotes ? undefined : images.get(token.url);
           if (image?.complete && image.naturalWidth) {
             ctx.drawImage(image, x, y - 2, emoteSize, emoteSize);
+            activeEmoteRects.push({ x, y: y - 2, w: emoteSize, h: emoteSize, url: token.url });
           } else {
             ctx.fillText(token.text, x, y);
           }
@@ -163,6 +204,8 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
     patterned,
     paintFlat,
     emoteUrls: tokens.flatMap((token) => (token.url ? [token.url] : [])),
+    emoteRects,
+    activeEmoteRects,
   };
 }
 
@@ -172,14 +215,15 @@ function setLetterSpacing(ctx: CanvasRenderingContext2D, value: string) {
   (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = value;
 }
 
-// === Colour: palette snapping ===
+// === Colour: palette snapping & colourwork fidelity ===
 // A stitch is one yarn. Averaging the flat card (the old 2x2 sample)
 // blends ink into bg at every letter edge, so text knits up muddy.
 // Instead each cell votes: sample a grid, classify every sample to the
 // nearest colourway yarn, and knit the cell in a single pure yarn.
 // Non-bg yarn only needs a small coverage share to win the cell, which
 // dilates letterforms by up to a stitch instead of eroding them.
-// Colours far from every yarn (emote art) keep their own average.
+// In 'colourwork' mode, cells inside drawn emote bounding boxes bypass
+// blend-line rejection and preserve perceptual chroma with 5-bit quantization.
 
 export type Rgb = [number, number, number];
 
@@ -216,10 +260,13 @@ function blendDistance(sample: Rgb, a: Rgb, b: Rgb): number {
   return colourDistance(sample,
     [a[0] + ab[0] * t, a[1] + ab[1] * t, a[2] + ab[2] * t]);
 }
+
 /** Share of a cell a non-bg yarn needs to claim the stitch. */
 const TEXT_COVERAGE = 0.35;
-/** Share of far-from-yarn samples for a cell to knit as emote colour. */
+/** Share of non-bg/emote samples for a cell to knit as emote colour. */
 const EMOTE_COVERAGE = 0.22;
+/** Distance threshold below which an emote-cell sample counts as swatch bg. */
+const BG_MATCH_DISTANCE = 18;
 
 export function snapCellColour(samples: Rgb[], colourway: Colourway): Rgb {
   const palette = [hexToRgb(colourway.bg), hexToRgb(colourway.ink), hexToRgb(colourway.accent)];
@@ -254,7 +301,67 @@ export function snapCellColour(samples: Rgb[], colourway: Colourway): Rgb {
   return palette[0];
 }
 
-// === Stitch sprites ===
+/** Quantize emote RGB channels to 5-bit steps (32 levels per channel) so
+ * colourwork emotes keep perceptual hue/shading while bounding sprite cache growth. */
+export function quantizeColourworkRgb([r, g, b]: Rgb): Rgb {
+  const q = (v: number) => Math.max(0, Math.min(255, Math.round(v / 8) * 8));
+  return [q(r), q(g), q(b)];
+}
+
+/** Ground-truth colourwork sampling for cells overlapping a drawn emote rect:
+ * filters out pure swatch background samples (transparent emote corners) and
+ * preserves subtle skin tones, greys, creams, and navies instead of snapping
+ * them into flat swatch yarns. */
+export function snapColourworkCell(
+  samples: Rgb[],
+  bg: Rgb,
+): { colour: Rgb; isEmote: boolean } {
+  let fgCount = 0;
+  let rSum = 0;
+  let gSum = 0;
+  let bSum = 0;
+  for (const sample of samples) {
+    if (colourDistance(sample, bg) >= BG_MATCH_DISTANCE) {
+      fgCount++;
+      rSum += sample[0];
+      gSum += sample[1];
+      bSum += sample[2];
+    }
+  }
+  const total = samples.length || 1;
+  if (fgCount / total >= EMOTE_COVERAGE) {
+    return {
+      colour: quantizeColourworkRgb([
+        Math.round(rSum / fgCount),
+        Math.round(gSum / fgCount),
+        Math.round(bSum / fgCount),
+      ]),
+      isEmote: true,
+    };
+  }
+  return { colour: bg, isEmote: false };
+}
+
+// === Dye-lot quantization ===
+// Discrete dye-lot steps preserve organic hand-dyed row/stitch variation
+// while keeping yarn sprite cache keys tightly bounded (<= 288 across all
+// 4 colourways x 3 yarns x 3 dye lots x 4 variants x 2 stitch primitives).
+export const DYE_LOT_STEPS = [0.97, 1.0, 1.03] as const;
+
+export function quantizeDyeLot(tone: number): number {
+  let best: number = DYE_LOT_STEPS[0];
+  let bestDiff = Math.abs(tone - best);
+  for (let i = 1; i < DYE_LOT_STEPS.length; i++) {
+    const diff = Math.abs(tone - DYE_LOT_STEPS[i]);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = DYE_LOT_STEPS[i];
+    }
+  }
+  return best;
+}
+
+// === Pluggable stitch-texture registry & sprite caches ===
 // Shading ideas from the knitted-page demo, in canvas2d: each V leg is
 // a yarn strand with a lit top, a shaded underside, ambient occlusion
 // where it dives under the row above, slight per-stitch jitter and
@@ -263,7 +370,29 @@ export function snapCellColour(samples: Rgb[], colourway: Colourway): Rgb {
 
 const SPRITE_SCALE = 4;
 const SPRITE_PAD = 1.2; // css px of overflow for shadow/highlight
-const spriteCache = new Map<string, HTMLCanvasElement>();
+const MAX_YARN_SPRITES = 640;
+const MAX_EMOTE_SPRITES = 512;
+
+const yarnSpriteCache = new Map<string, HTMLCanvasElement>();
+const emoteSpriteCache = new Map<string, HTMLCanvasElement>();
+let yarnCacheClears = 0;
+let yarnCacheEvictions = 0;
+
+export function getSpriteCacheStats() {
+  return {
+    yarnSize: yarnSpriteCache.size,
+    emoteSize: emoteSpriteCache.size,
+    yarnClears: yarnCacheClears,
+    yarnEvictions: yarnCacheEvictions,
+  };
+}
+
+export function resetSpriteCaches() {
+  yarnSpriteCache.clear();
+  emoteSpriteCache.clear();
+  yarnCacheClears = 0;
+  yarnCacheEvictions = 0;
+}
 
 function hash01(seed: number): number {
   let value = (seed * 2654435761) >>> 0;
@@ -273,34 +402,38 @@ function hash01(seed: number): number {
   return (value >>> 0) / 4294967296;
 }
 
-type StitchKind = 'knit' | 'purl';
+export type StitchKind = 'knit' | 'purl';
 
-function stitchSprite(
-  colour: Rgb, stitchW: number, stitchH: number, variant: number, kind: StitchKind,
-): HTMLCanvasElement {
-  const key = `${colour.join(',')}|${stitchW.toFixed(2)}|${variant}|${kind}`;
-  const cached = spriteCache.get(key);
-  if (cached) return cached;
-  if (spriteCache.size > 640) spriteCache.clear();
+export interface StitchDims {
+  stitchW: number;
+  stitchH: number;
+  jitter: number;
+}
 
-  const jitter = hash01(variant * 7 + 1) - 0.5;
-  const sprite = document.createElement('canvas');
-  sprite.width = Math.ceil((stitchW + SPRITE_PAD * 2) * SPRITE_SCALE);
-  sprite.height = Math.ceil((stitchH + SPRITE_PAD * 2) * SPRITE_SCALE);
-  const ctx = sprite.getContext('2d')!;
-  ctx.scale(SPRITE_SCALE, SPRITE_SCALE);
-  ctx.translate(SPRITE_PAD, SPRITE_PAD);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+export interface StitchPalette {
+  colour: Rgb;
+  dark: Rgb;
+  mid: Rgb;
+  light: Rgb;
+  yarn: number;
+}
 
-  const dark = shade(colour, 0.58);
-  const mid = shade(colour, 0.88);
-  const light = shade(colour, 1.3);
-  const yarn = stitchW * 0.8;
+export type StitchDrawer = (
+  ctx: CanvasRenderingContext2D,
+  dims: StitchDims,
+  palette: StitchPalette,
+) => void;
 
-  if (kind === 'purl') {
+export interface StitchPatternSpec {
+  id: StitchPattern;
+  label: string;
+  selectKind: (row: number, col: number, rows: number, cols: number) => StitchKind;
+}
+
+export const STITCH_DRAWERS: Record<StitchKind, StitchDrawer> = {
+  purl(ctx, { stitchW, stitchH, jitter }, { colour, dark, light, yarn }) {
     // Garter bump: a horizontal yarn arc, lit on top, shadow beneath —
-    // used for cast-on/bind-off edge rows.
+    // used for cast-on/bind-off edge rows and garter/seed/rib ridges.
     const cy = stitchH * 0.52;
     const rx = stitchW * 0.42;
     const ry = stitchH * 0.3;
@@ -319,7 +452,9 @@ function stitchSprite(
     ctx.beginPath();
     ctx.ellipse(stitchW / 2, cy - stitchH * 0.1, rx * 0.92, ry * 0.9, 0, Math.PI * 0.15, Math.PI * 0.85);
     ctx.stroke();
-  } else {
+  },
+
+  knit(ctx, { stitchW, stitchH, jitter }, { colour, dark, mid, light, yarn }) {
     const topY = stitchH * 0.1;
     const botY = stitchH * 0.96;
     const leftX = stitchW * 0.16 + jitter * stitchW * 0.08;
@@ -327,6 +462,7 @@ function stitchSprite(
     const midX = stitchW / 2 + jitter * stitchW * 0.05;
     const leg = (x0: number, y0: number, x1: number, y1: number) => {
       ctx.beginPath();
+      ctx.moveTo(x0, y0);
       // Slight bow, like yarn under tension.
       ctx.quadraticCurveTo(
         (x0 + x1) / 2 + (x0 < midX ? -stitchW * 0.04 : stitchW * 0.04),
@@ -371,21 +507,122 @@ function stitchSprite(
         }
       }
     }
+  },
+};
+
+export const STITCH_REGISTRY: Record<StitchPattern, StitchPatternSpec> = {
+  stockinette: {
+    id: 'stockinette',
+    label: 'Stockinette (classic V)',
+    selectKind: (row, _col, rows) => (row === 0 || row === rows - 1 ? 'purl' : 'knit'),
+  },
+  garter: {
+    id: 'garter',
+    label: 'Garter (cozy ridges)',
+    selectKind: (row) => (row % 2 === 0 ? 'purl' : 'knit'),
+  },
+  seed: {
+    id: 'seed',
+    label: 'Seed (pebble weave)',
+    selectKind: (row, col) => ((row + col) % 2 === 0 ? 'purl' : 'knit'),
+  },
+  rib: {
+    id: 'rib',
+    label: '1×1 Rib (stretchy columns)',
+    selectKind: (_row, col) => (col % 2 === 0 ? 'knit' : 'purl'),
+  },
+};
+
+export const STITCH_PATTERNS: StitchPatternSpec[] = Object.values(STITCH_REGISTRY);
+
+export function drawStitchPrimitive(
+  ctx: CanvasRenderingContext2D,
+  colour: Rgb,
+  stitchW: number,
+  stitchH: number,
+  variant: number,
+  kind: StitchKind,
+): void {
+  const jitter = hash01(variant * 7 + 1) - 0.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const palette: StitchPalette = {
+    colour,
+    dark: shade(colour, 0.58),
+    mid: shade(colour, 0.88),
+    light: shade(colour, 1.3),
+    yarn: stitchW * 0.8,
+  };
+  STITCH_DRAWERS[kind](ctx, { stitchW, stitchH, jitter }, palette);
+}
+
+function lruGet(cache: Map<string, HTMLCanvasElement>, key: string): HTMLCanvasElement | undefined {
+  const existing = cache.get(key);
+  if (!existing) return undefined;
+  cache.delete(key);
+  cache.set(key, existing);
+  return existing;
+}
+
+function lruSet(
+  cache: Map<string, HTMLCanvasElement>,
+  key: string,
+  value: HTMLCanvasElement,
+  limit: number,
+  trackYarnEviction: boolean,
+) {
+  cache.set(key, value);
+  while (cache.size > limit) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+    if (trackYarnEviction) yarnCacheEvictions++;
   }
-  spriteCache.set(key, sprite);
+}
+
+function stitchSprite(
+  colour: Rgb,
+  stitchW: number,
+  stitchH: number,
+  variant: number,
+  kind: StitchKind,
+  isEmote: boolean,
+): HTMLCanvasElement {
+  const cache = isEmote ? emoteSpriteCache : yarnSpriteCache;
+  const limit = isEmote ? MAX_EMOTE_SPRITES : MAX_YARN_SPRITES;
+  const key = `${colour.join(',')}|${stitchW.toFixed(2)}|${variant}|${kind}`;
+  const cached = lruGet(cache, key);
+  if (cached) return cached;
+
+  const sprite = document.createElement('canvas');
+  sprite.width = Math.ceil((stitchW + SPRITE_PAD * 2) * SPRITE_SCALE);
+  sprite.height = Math.ceil((stitchH + SPRITE_PAD * 2) * SPRITE_SCALE);
+  const ctx = sprite.getContext('2d')!;
+  ctx.scale(SPRITE_SCALE, SPRITE_SCALE);
+  ctx.translate(SPRITE_PAD, SPRITE_PAD);
+  drawStitchPrimitive(ctx, colour, stitchW, stitchH, variant, kind);
+
+  lruSet(cache, key, sprite, limit, !isEmote);
   return sprite;
 }
 
-// === Cell grid cache ===
+// === Cell grid & completed-row backing bitmap cache ===
 // Sampling + snapping happens once per flat paint, not per animation
-// frame. KnitMessage invalidates when it repaints (emote arrival).
+// frame. Completed rows bake incrementally onto rowsCanvas so active
+// knit-in and unravel frames blit finished rows in one drawImage call.
 
 interface CellGrid {
   cols: number;
   rows: number;
   gauge: number;
   colourwayName: string;
+  emoteSnap: EmoteSnapMode;
   cells: Rgb[];
+  isEmote: Uint8Array;
+  rowsCanvas: HTMLCanvasElement | null;
+  bakedRows: number;
+  bakedStitch: StitchPattern;
+  bakedDpr: number;
 }
 
 const gridCache = new WeakMap<HTMLCanvasElement, CellGrid>();
@@ -394,49 +631,217 @@ export function invalidateKnitCache(flat: HTMLCanvasElement) {
   gridCache.delete(flat);
 }
 
-function cellGrid(flat: HTMLCanvasElement, card: KnitCard, gauge: number): CellGrid {
+function rgbEquals(a: Rgb, b: Rgb): boolean {
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+}
+
+function overlapsEmoteRect(
+  x0: number, y0: number, x1: number, y1: number,
+  rects: readonly EmoteRect[],
+): boolean {
+  for (let i = 0; i < rects.length; i++) {
+    const r = rects[i];
+    if (x1 > r.x && x0 < r.x + r.w && y1 > r.y && y0 < r.y + r.h) return true;
+  }
+  return false;
+}
+
+function readFlatPixelsSafe(
+  flat: HTMLCanvasElement,
+  card: KnitCard,
+): Uint8ClampedArray {
+  const sample = flat.getContext('2d', { willReadFrequently: true })!;
+  try {
+    return sample.getImageData(0, 0, flat.width, flat.height).data;
+  } catch {
+    // Tainted canvas (e.g. CORS-less emote redirect) cannot be untainted in place:
+    // repaint into a fresh clean fallback canvas with alt-text shortcodes instead.
+    const clean = document.createElement('canvas');
+    clean.width = flat.width;
+    clean.height = flat.height;
+    const cleanCtx = clean.getContext('2d', { willReadFrequently: true })!;
+    cleanCtx.scale(flat.width / card.width, flat.height / card.height);
+    card.paintFlat(cleanCtx, new Map(), { skipEmotes: true });
+    return cleanCtx.getImageData(0, 0, clean.width, clean.height).data;
+  }
+}
+
+function cellGrid(
+  flat: HTMLCanvasElement,
+  card: KnitCard,
+  gauge: number,
+  emoteSnap: EmoteSnapMode,
+): CellGrid {
   const cached = gridCache.get(flat);
-  if (cached && cached.gauge === gauge && cached.colourwayName === card.colourway.name) {
+  if (
+    cached &&
+    cached.gauge === gauge &&
+    cached.colourwayName === card.colourway.name &&
+    cached.emoteSnap === emoteSnap
+  ) {
     return cached;
   }
   const stitchW = gauge;
   const stitchH = stitchW * STITCH_RATIO;
   const cols = Math.ceil(card.width / stitchW);
   const rows = Math.ceil(card.height / stitchH);
-  const sample = flat.getContext('2d', { willReadFrequently: true })!;
-  const pixels = sample.getImageData(0, 0, flat.width, flat.height).data;
+  const pixels = readFlatPixelsSafe(flat, card);
   const scaleX = flat.width / card.width;
   const scaleY = flat.height / card.height;
+  const bgRgb = hexToRgb(card.colourway.bg);
+  const inkRgb = hexToRgb(card.colourway.ink);
+  const accentRgb = hexToRgb(card.colourway.accent);
+  const activeEmotes = emoteSnap === 'colourwork' ? card.activeEmoteRects : [];
+
   const cells: Rgb[] = new Array(cols * rows);
+  const isEmote = new Uint8Array(cols * rows);
   for (let row = 0; row < rows; row++) {
-    // Row-tone: whole rows knit slightly lighter/darker, like real yarn
-    // tension drifting — but never enough to hurt text contrast.
+    // Row-tone: whole rows knit slightly lighter/darker, quantized to
+    // discrete dye lots so sprites cache cleanly with zero full clears.
     const rowTone = 0.985 + hash01(row * 131 + 7) * 0.03;
+    const cellY0 = row * stitchH;
+    const cellY1 = cellY0 + stitchH;
     for (let col = 0; col < cols; col++) {
+      const cellX0 = col * stitchW;
+      const cellX1 = cellX0 + stitchW;
       const samples: Rgb[] = [];
       for (let sy = 0; sy < 4; sy++) {
         for (let sx = 0; sx < 5; sx++) {
           const px = Math.min(flat.width - 1,
-            Math.floor((col * stitchW + stitchW * (0.1 + sx * 0.2)) * scaleX));
+            Math.floor((cellX0 + stitchW * (0.1 + sx * 0.2)) * scaleX));
           const py = Math.min(flat.height - 1,
-            Math.floor((row * stitchH + stitchH * (0.125 + sy * 0.25)) * scaleY));
+            Math.floor((cellY0 + stitchH * (0.125 + sy * 0.25)) * scaleY));
           const offset = (py * flat.width + px) * 4;
           samples.push([pixels[offset], pixels[offset + 1], pixels[offset + 2]]);
         }
       }
-      const base = snapCellColour(samples, card.colourway);
-      const stitchTone = 0.97 + hash01(row * cols + col + 1) * 0.06;
-      cells[row * cols + col] = shade(base, rowTone * stitchTone);
+      const index = row * cols + col;
+      const stitchTone = 0.97 + hash01(index + 1) * 0.06;
+      const dyeLot = quantizeDyeLot(rowTone * stitchTone);
+
+      if (activeEmotes.length > 0 && overlapsEmoteRect(cellX0, cellY0, cellX1, cellY1, activeEmotes)) {
+        const cw = snapColourworkCell(samples, bgRgb);
+        if (cw.isEmote) {
+          cells[index] = cw.colour;
+          isEmote[index] = 1;
+        } else {
+          cells[index] = shade(bgRgb, dyeLot);
+        }
+      } else {
+        const base = snapCellColour(samples, card.colourway);
+        const pureYarn = rgbEquals(base, bgRgb) || rgbEquals(base, inkRgb) || rgbEquals(base, accentRgb);
+        if (pureYarn) {
+          cells[index] = shade(base, dyeLot);
+        } else {
+          cells[index] = quantizeColourworkRgb(base);
+          isEmote[index] = 1;
+        }
+      }
     }
   }
-  const grid: CellGrid = { cols, rows, gauge, colourwayName: card.colourway.name, cells };
+  const grid: CellGrid = {
+    cols,
+    rows,
+    gauge,
+    colourwayName: card.colourway.name,
+    emoteSnap,
+    cells,
+    isEmote,
+    rowsCanvas: null,
+    bakedRows: 0,
+    bakedStitch: 'stockinette',
+    bakedDpr: 1,
+  };
   gridCache.set(flat, grid);
   return grid;
+}
+
+function drawStitchCell(
+  ctx: CanvasRenderingContext2D,
+  grid: CellGrid,
+  row: number,
+  col: number,
+  stitchW: number,
+  stitchH: number,
+  spec: StitchPatternSpec,
+) {
+  const index = row * grid.cols + col;
+  const kind = spec.selectKind(row, col, grid.rows, grid.cols);
+  const sprite = stitchSprite(
+    grid.cells[index],
+    stitchW,
+    stitchH,
+    (index * 31 + row * 7) % 4,
+    kind,
+    grid.isEmote[index] === 1,
+  );
+  ctx.drawImage(
+    sprite,
+    col * stitchW - SPRITE_PAD,
+    row * stitchH - SPRITE_PAD,
+    stitchW + SPRITE_PAD * 2,
+    stitchH + SPRITE_PAD * 2,
+  );
+}
+
+function ensureBakedRows(
+  grid: CellGrid,
+  targetRows: number,
+  cardWidth: number,
+  stitchW: number,
+  stitchH: number,
+  stitch: StitchPattern,
+  dpr: number,
+): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const backingDpr = Math.min(2, Math.max(1, dpr));
+  const logicalW = Math.max(cardWidth, grid.cols * stitchW) + SPRITE_PAD * 2;
+  const logicalH = grid.rows * stitchH + SPRITE_PAD * 2;
+  const pixelW = Math.ceil(logicalW * backingDpr);
+  const pixelH = Math.ceil(logicalH * backingDpr);
+
+  if (
+    !grid.rowsCanvas ||
+    grid.bakedStitch !== stitch ||
+    grid.bakedDpr !== backingDpr ||
+    grid.rowsCanvas.width !== pixelW ||
+    grid.rowsCanvas.height !== pixelH
+  ) {
+    const canvas = document.createElement('canvas');
+    canvas.width = pixelW;
+    canvas.height = pixelH;
+    const rowsCtx = canvas.getContext('2d');
+    if (!rowsCtx) return null;
+    grid.rowsCanvas = canvas;
+    grid.bakedRows = 0;
+    grid.bakedStitch = stitch;
+    grid.bakedDpr = backingDpr;
+  }
+
+  if (targetRows > grid.bakedRows) {
+    const rowsCtx = grid.rowsCanvas.getContext('2d');
+    if (!rowsCtx) return null;
+    const spec = STITCH_REGISTRY[stitch];
+    rowsCtx.save();
+    rowsCtx.setTransform(backingDpr, 0, 0, backingDpr, SPRITE_PAD * backingDpr, SPRITE_PAD * backingDpr);
+    for (let row = grid.bakedRows; row < targetRows; row++) {
+      for (let col = 0; col < grid.cols; col++) {
+        drawStitchCell(rowsCtx, grid, row, col, stitchW, stitchH, spec);
+      }
+    }
+    rowsCtx.restore();
+    grid.bakedRows = targetRows;
+  }
+
+  return grid.rowsCanvas;
 }
 
 export interface RenderOptions {
   gauge: number;
   needles: boolean;
+  stitch?: StitchPattern;
+  emoteSnap?: EmoteSnapMode;
+  dpr?: number;
 }
 
 /**
@@ -456,12 +861,19 @@ export function renderKnit(
   const { width, height } = card;
   const stitchW = options.gauge;
   const stitchH = stitchW * STITCH_RATIO;
+  const stitch: StitchPattern = options.stitch ?? 'stockinette';
+  const emoteSnap: EmoteSnapMode = options.emoteSnap ?? 'colourwork';
+  const dpr = options.dpr ?? 1;
+
   ctx.clearRect(0, 0, width, height + 26);
-  const grid = cellGrid(flat, card, options.gauge);
+  const grid = cellGrid(flat, card, options.gauge, emoteSnap);
   const { cols, rows } = grid;
   const total = cols * rows;
   const knitted = Math.floor(total * Math.min(1, Math.max(0, progress)));
   const knittedRows = Math.ceil(knitted / cols);
+  const fullRows = Math.floor(knitted / cols);
+  const partialCols = knitted % cols;
+  const spec = STITCH_REGISTRY[stitch];
 
   // Drop shadow + dark underlay in the gaps between stitches, so the
   // swatch lifts off the stream and stitches read as yarn, not pixels.
@@ -477,18 +889,33 @@ export function renderKnit(
     ctx.fill();
   }
 
-  for (let index = 0; index < knitted; index++) {
-    const col = index % cols;
-    const row = Math.floor(index / cols);
-    const kind: StitchKind = row === 0 || row === rows - 1 ? 'purl' : 'knit';
-    const sprite = stitchSprite(
-      grid.cells[index], stitchW, stitchH, (index * 31 + row * 7) % 4, kind,
-    );
+  const rowsCanvas = fullRows > 0
+    ? ensureBakedRows(grid, fullRows, width, stitchW, stitchH, stitch, dpr)
+    : null;
+
+  if (rowsCanvas && fullRows > 0) {
+    const backingDpr = grid.bakedDpr;
+    const includeBottomBleed = fullRows === rows || grid.bakedRows === fullRows;
+    const logicalBlitH = SPRITE_PAD + fullRows * stitchH + (includeBottomBleed ? SPRITE_PAD : 0);
+    const srcH = Math.min(rowsCanvas.height, Math.ceil(logicalBlitH * backingDpr));
+    const dstW = rowsCanvas.width / backingDpr;
+    const dstH = srcH / backingDpr;
     ctx.drawImage(
-      sprite,
-      col * stitchW - SPRITE_PAD, row * stitchH - SPRITE_PAD,
-      stitchW + SPRITE_PAD * 2, stitchH + SPRITE_PAD * 2,
+      rowsCanvas,
+      0, 0, rowsCanvas.width, srcH,
+      -SPRITE_PAD, -SPRITE_PAD, dstW, dstH,
     );
+    if (partialCols > 0 && fullRows < rows) {
+      for (let col = 0; col < partialCols; col++) {
+        drawStitchCell(ctx, grid, fullRows, col, stitchW, stitchH, spec);
+      }
+    }
+  } else {
+    for (let index = 0; index < knitted; index++) {
+      const col = index % cols;
+      const row = Math.floor(index / cols);
+      drawStitchCell(ctx, grid, row, col, stitchW, stitchH, spec);
+    }
   }
 
   if (knitted === total) {

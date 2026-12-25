@@ -60,12 +60,14 @@ describe('user patterns', () => {
       version: 1,
       patterns: [{
         id: 'x', name: 'Wild', createdAt: 1,
-        style: { gauge: 99, yarn: 'plaid', channel: 'sneaky' },
+        style: { gauge: 99, yarn: 'plaid', stitch: 'crochet', emoteSnap: 'invalid', channel: 'sneaky' },
       }],
     });
     const [pattern] = parseStoredPatterns(raw);
     expect(pattern.style.gauge).toBe(3.71); // sanitized, then legibility-clamped
     expect(pattern.style.yarn).toBe('per-user');
+    expect(pattern.style.stitch).toBe('stockinette');
+    expect(pattern.style.emoteSnap).toBe('colourwork');
     expect(pattern.style).not.toHaveProperty('channel');
   });
   it('renames and deletes', () => {
