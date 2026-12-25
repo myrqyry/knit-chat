@@ -93,11 +93,11 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
   const stitchW = options.gauge;
   const bodyFont = `700 ${options.fontSize}px ${FONT_STACK}`;
   const nameFont = `800 ${options.fontSize + 1}px ${FONT_STACK}`;
-  const lineH = Math.round(options.fontSize * 1.38);
+  const lineH = Math.round(options.fontSize * 1.44);
   const emoteSize = Math.round(options.fontSize * 1.19);
   const scratch = document.createElement('canvas').getContext('2d')!;
   scratch.font = bodyFont;
-  setLetterSpacing(scratch, '0.2px');
+  setLetterSpacing(scratch, '0.5px');
   const inner = Math.max(20, width - PAD * 2);
   const tokens = tokenize(message, (text) => scratch.measureText(text).width, emoteSize, inner);
   const lines: Token[][] = [[]];
@@ -162,7 +162,7 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
     // survives sampling even when body text is small.
     ctx.fillStyle = colourway.accent;
     ctx.font = nameFont;
-    setLetterSpacing(ctx, '0.8px');
+    setLetterSpacing(ctx, '1.2px');
     ctx.textBaseline = 'top';
     ctx.fillText(name.toUpperCase(), PAD, bandH + 4);
     if (time) {
@@ -175,7 +175,7 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
     }
     ctx.fillStyle = colourway.ink;
     ctx.font = bodyFont;
-    setLetterSpacing(ctx, '0.2px');
+    setLetterSpacing(ctx, '0.5px');
     lines.forEach((line, index) => {
       let x = PAD;
       const y = bandH + nameH + 2 + index * lineH;
@@ -262,7 +262,7 @@ function blendDistance(sample: Rgb, a: Rgb, b: Rgb): number {
 }
 
 /** Share of a cell a non-bg yarn needs to claim the stitch. */
-const TEXT_COVERAGE = 0.35;
+const TEXT_COVERAGE = 0.4;
 /** Share of non-bg/emote samples for a cell to knit as emote colour. */
 const EMOTE_COVERAGE = 0.22;
 /** Distance threshold below which an emote-cell sample counts as swatch bg. */
@@ -437,7 +437,7 @@ export const STITCH_DRAWERS: Record<StitchKind, StitchDrawer> = {
     const cy = stitchH * 0.52;
     const rx = stitchW * 0.42;
     const ry = stitchH * 0.3;
-    ctx.strokeStyle = css(dark, 0.55);
+    ctx.strokeStyle = css(dark, 0.46);
     ctx.lineWidth = yarn * 0.92;
     ctx.beginPath();
     ctx.ellipse(stitchW / 2, cy + stitchH * 0.18, rx, ry, 0, Math.PI * 0.05, Math.PI * 0.95);
@@ -471,7 +471,7 @@ export const STITCH_DRAWERS: Record<StitchKind, StitchDrawer> = {
       ctx.stroke();
     };
     // Occlusion shadow where the stitch dives under the row above.
-    ctx.strokeStyle = css(dark, 0.5);
+    ctx.strokeStyle = css(dark, 0.42);
     ctx.lineWidth = yarn * 1.02;
     ctx.save();
     ctx.translate(0, stitchH * 0.16);
@@ -551,7 +551,7 @@ export function drawStitchPrimitive(
     dark: shade(colour, 0.58),
     mid: shade(colour, 0.88),
     light: shade(colour, 1.3),
-    yarn: stitchW * 0.8,
+    yarn: stitchW * 0.84,
   };
   STITCH_DRAWERS[kind](ctx, { stitchW, stitchH, jitter }, palette);
 }
@@ -883,7 +883,7 @@ export function renderKnit(
     ctx.beginPath();
     ctx.roundRect(3, 6, width - 4, underHeight - 1, 10);
     ctx.fill();
-    ctx.fillStyle = css(shade(hexToRgb(card.colourway.bg), 0.72));
+    ctx.fillStyle = css(shade(hexToRgb(card.colourway.bg), 0.8));
     ctx.beginPath();
     ctx.roundRect(0, 0, width, underHeight, 9);
     ctx.fill();

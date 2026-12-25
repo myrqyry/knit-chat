@@ -53,7 +53,10 @@ export const SettingsPanel: React.FC<Props> = ({ config, onChange }) => {
         .knit-panel input::placeholder, .knit-panel textarea::placeholder { color: #8c96a8; }
         .knit-panel button:disabled { opacity: 0.45; cursor: not-allowed; }
       `}</style>
-      <h1 style={{ margin: '0 0 2px', fontSize: 32, color: '#f5efe2' }}>🧶 KnitChat</h1>
+      <h1 style={{
+        margin: '0 0 2px', fontSize: 32, color: '#f5efe2',
+        fontFamily: "Georgia, 'Times New Roman', serif",
+      }}>🧶 KnitChat</h1>
       <p style={{ marginTop: 0, color: '#c4bca9' }}>
         The pattern book. Pick your yarn, set your gauge — chat knits itself in,
         and unravels when it expires.
@@ -551,6 +554,7 @@ const legendStyle: React.CSSProperties = { fontWeight: 700, padding: 0, marginBo
 const codeStyle: React.CSSProperties = {
   display: 'block', padding: 10, borderRadius: 9, background: '#11151d',
   border: '1px solid #3a4559', color: '#f1e7d0', wordBreak: 'break-all', fontSize: 13,
+  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
 };
 const buttonStyle: React.CSSProperties = {
   padding: '10px 18px', borderRadius: 999, border: 'none', cursor: 'pointer',
