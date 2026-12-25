@@ -39,15 +39,22 @@ export const SettingsPanel: React.FC<Props> = ({ config, onChange }) => {
   return (
     <section aria-label="KnitChat pattern book settings" style={panelStyle}>
       <style>{`
+        .knit-panel { color-scheme: dark; scrollbar-color: #4c5a73 #14171f; }
+        .knit-panel ::-webkit-scrollbar { width: 10px; height: 10px; }
+        .knit-panel ::-webkit-scrollbar-track { background: #14171f; }
+        .knit-panel ::-webkit-scrollbar-thumb { background: #3a4559; border-radius: 6px; border: 2px solid #14171f; }
+        .knit-panel ::-webkit-scrollbar-thumb:hover { background: #4c5a73; }
         .knit-panel input:focus-visible, .knit-panel select:focus-visible, .knit-panel textarea:focus-visible,
         .knit-panel button:focus-visible, .knit-panel a:focus-visible {
-          outline: 3px solid #c63f2c; outline-offset: 2px;
+          outline: 3px solid #e47b68; outline-offset: 2px;
         }
-        .knit-panel input[type="range"] { accent-color: #b93a2a; }
-        .knit-panel input[type="checkbox"] { accent-color: #2c5a47; width: 18px; height: 18px; }
+        .knit-panel input[type="range"] { accent-color: #d95f4c; }
+        .knit-panel input[type="checkbox"] { accent-color: #4fa07e; width: 18px; height: 18px; }
+        .knit-panel input::placeholder, .knit-panel textarea::placeholder { color: #8c96a8; }
+        .knit-panel button:disabled { opacity: 0.45; cursor: not-allowed; }
       `}</style>
-      <h1 style={{ margin: '0 0 2px', fontSize: 32 }}>🧶 KnitChat</h1>
-      <p style={{ marginTop: 0 }}>
+      <h1 style={{ margin: '0 0 2px', fontSize: 32, color: '#f5efe2' }}>🧶 KnitChat</h1>
+      <p style={{ marginTop: 0, color: '#c4bca9' }}>
         The pattern book. Pick your yarn, set your gauge — chat knits itself in,
         and unravels when it expires.
       </p>
@@ -93,7 +100,7 @@ export const SettingsPanel: React.FC<Props> = ({ config, onChange }) => {
           <YarnSwatch
             label="Per chatter"
             bg="conic-gradient(#efe4cc 0 25%, #1f3157 0 50%, #b93a2a 0 75%, #2c5a47 0)"
-            ink="#1f3157"
+            ink="#e47b68"
             checked={config.yarn === 'per-user'}
             onChange={() => onChange({ yarn: 'per-user' as YarnMode })}
           />
@@ -200,7 +207,7 @@ export const SettingsPanel: React.FC<Props> = ({ config, onChange }) => {
         <legend style={legendStyle}>Behind the swatches (transparent is OBS-ready)</legend>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {([
-            ['transparent', 'Transparent', 'repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0/14px 14px'],
+            ['transparent', 'Transparent', 'repeating-conic-gradient(#4b5563 0 25%, #2a313e 0 50%) 0 0/14px 14px'],
             ['cream', 'Cream knit', '#efe4cc'],
             ['navy', 'Navy knit', '#1f3157'],
             ['red', 'Red knit', '#b93a2a'],
@@ -210,7 +217,7 @@ export const SettingsPanel: React.FC<Props> = ({ config, onChange }) => {
               key={value}
               label={label}
               bg={bg}
-              ink="#1f3157"
+              ink="#e47b68"
               checked={config.backdrop === value}
               onChange={() => onChange({ backdrop: value })}
             />
@@ -324,8 +331,8 @@ const Patterns: React.FC<Props> = ({ config, onChange }) => {
               onClick={() => apply(pattern.id, pattern.name, pattern.style)}
               style={{
                 ...patternCardStyle,
-                border: active ? '3px solid #b93a2a' : '2px dashed rgba(31,49,87,.45)',
-                background: active ? '#f8f1de' : 'rgba(248,241,222,.55)',
+                border: active ? '3px solid #d95f4c' : '2px dashed rgba(236,228,211,.28)',
+                background: active ? '#2b3346' : 'rgba(20,23,31,.55)',
               }}
             >
               <strong>{pattern.name}{active ? ' ✓' : ''}</strong>
@@ -431,17 +438,17 @@ const Patterns: React.FC<Props> = ({ config, onChange }) => {
 
 const patternCardStyle: React.CSSProperties = {
   textAlign: 'left', padding: '10px 12px', borderRadius: 12, cursor: 'pointer',
-  color: '#1f3157', font: 'inherit',
+  color: '#ece4d3', font: 'inherit',
   backgroundImage:
-    'repeating-linear-gradient(45deg, rgba(31,49,87,.06) 0 2px, transparent 2px 7px)',
+    'repeating-linear-gradient(45deg, rgba(236,228,211,.04) 0 2px, transparent 2px 7px)',
 };
 const smallButtonStyle: React.CSSProperties = {
   padding: '7px 14px', borderRadius: 999, border: 'none', cursor: 'pointer',
-  background: '#2c5a47', color: '#f1e7d0', font: 'inherit', fontWeight: 800,
+  background: '#356b54', color: '#f5efe2', font: 'inherit', fontWeight: 800,
 };
 const smallGhostStyle: React.CSSProperties = {
-  ...smallButtonStyle, background: 'transparent', color: '#1f3157',
-  border: '2px dashed rgba(31,49,87,.55)',
+  ...smallButtonStyle, background: 'transparent', color: '#ece4d3',
+  border: '2px dashed rgba(236,228,211,.42)',
 };
 
 const Slider: React.FC<{
@@ -454,7 +461,7 @@ const Slider: React.FC<{
   onChange: (value: number) => void;
 }> = ({ label, value, min, max, step, format, onChange }) => (
   <label style={{ display: 'block', margin: '10px 0', fontWeight: 700 }}>
-    {label}: <span style={{ color: '#b93a2a' }}>{format(value)}</span>
+    {label}: <span style={{ color: '#e47b68' }}>{format(value)}</span>
     <input
       type="range"
       value={value}
@@ -495,22 +502,22 @@ const YarnSwatch: React.FC<{
   <label style={{
     display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
     cursor: 'pointer', fontSize: 11.5, fontWeight: 700, textAlign: 'center',
-    width: 76,
+    width: 76, color: '#e4dccb',
   }}>
     <input
       type="radio"
       checked={checked}
       onChange={onChange}
       aria-label={label}
-      style={{ margin: 0, accentColor: '#b93a2a' }}
+      style={{ margin: 0, accentColor: '#d95f4c' }}
     />
     <span aria-hidden="true" style={{
       width: 44, height: 44, borderRadius: '50%', background: bg,
       backgroundImage:
         'repeating-linear-gradient(45deg, rgba(0,0,0,.14) 0 2px, transparent 2px 6px),' +
         'repeating-linear-gradient(-45deg, rgba(0,0,0,.14) 0 2px, transparent 2px 6px)',
-      border: checked ? `3px solid ${ink}` : '3px solid rgba(31,49,87,.25)',
-      boxShadow: checked ? '0 0 0 3px #f8f1de, 0 4px 10px rgba(20,16,8,.3)' : 'none',
+      border: checked ? `3px solid ${ink}` : '3px solid rgba(236,228,211,.24)',
+      boxShadow: checked ? '0 0 0 3px #f5efe2, 0 4px 10px rgba(0,0,0,.45)' : 'none',
       boxSizing: 'border-box',
     }} />
     {label}
@@ -519,36 +526,37 @@ const YarnSwatch: React.FC<{
 
 const panelStyle: React.CSSProperties = {
   padding: 26, borderRadius: 16,
-  background: '#efe4cc', color: '#1f3157',
+  background: '#1c212c', color: '#ece4d3',
   backgroundImage:
-    'repeating-linear-gradient(45deg, rgba(31,49,87,.07) 0 2px, transparent 2px 7px),' +
-    'repeating-linear-gradient(-45deg, rgba(31,49,87,.07) 0 2px, transparent 2px 7px)',
-  boxShadow: '0 12px 40px rgba(20,16,8,.35)',
+    'repeating-linear-gradient(45deg, rgba(236,228,211,.035) 0 2px, transparent 2px 7px),' +
+    'repeating-linear-gradient(-45deg, rgba(236,228,211,.035) 0 2px, transparent 2px 7px)',
+  border: '1px solid #2e3646',
+  boxShadow: '0 12px 40px rgba(0,0,0,.48)',
   boxSizing: 'border-box',
 };
 const headingStyle: React.CSSProperties = {
-  margin: '22px 0 6px', fontSize: 19,
-  borderBottom: '3px dashed rgba(185,58,42,.55)', paddingBottom: 4,
+  margin: '22px 0 6px', fontSize: 19, color: '#f5efe2',
+  borderBottom: '3px dashed rgba(217,95,76,.55)', paddingBottom: 4,
 };
 const rowStyle: React.CSSProperties = { display: 'flex', gap: 14, flexWrap: 'wrap' };
 const fieldStyle: React.CSSProperties = { display: 'block', margin: '8px 0', fontWeight: 700, flex: '1 1 180px' };
 const inputStyle: React.CSSProperties = {
   display: 'block', width: '100%', marginTop: 6, padding: '9px 11px',
-  borderRadius: 9, border: '2px solid #1f3157', background: '#f8f1de',
-  color: '#1f3157', font: 'inherit', boxSizing: 'border-box',
+  borderRadius: 9, border: '2px solid #3a4559', background: '#11151d',
+  color: '#f5efe2', font: 'inherit', boxSizing: 'border-box',
 };
 const fieldsetStyle: React.CSSProperties = { border: 'none', margin: '8px 0', padding: 0 };
-const legendStyle: React.CSSProperties = { fontWeight: 700, padding: 0, marginBottom: 8 };
+const legendStyle: React.CSSProperties = { fontWeight: 700, padding: 0, marginBottom: 8, color: '#dcd3bf' };
 const codeStyle: React.CSSProperties = {
-  display: 'block', padding: 10, borderRadius: 9, background: '#1f3157',
-  color: '#f1e7d0', wordBreak: 'break-all', fontSize: 13,
+  display: 'block', padding: 10, borderRadius: 9, background: '#11151d',
+  border: '1px solid #3a4559', color: '#f1e7d0', wordBreak: 'break-all', fontSize: 13,
 };
 const buttonStyle: React.CSSProperties = {
   padding: '10px 18px', borderRadius: 999, border: 'none', cursor: 'pointer',
-  background: '#b93a2a', color: '#f4ead6', font: 'inherit', fontWeight: 800,
-  boxShadow: '0 4px 12px rgba(20,16,8,.3)',
+  background: '#c44b39', color: '#f5efe2', font: 'inherit', fontWeight: 800,
+  boxShadow: '0 4px 12px rgba(0,0,0,.4)',
 };
 const ghostButtonStyle: React.CSSProperties = {
-  ...buttonStyle, background: 'transparent', color: '#1f3157',
-  border: '2px dashed #1f3157', boxShadow: 'none',
+  ...buttonStyle, background: 'transparent', color: '#ece4d3',
+  border: '2px dashed #5d6c85', boxShadow: 'none',
 };

@@ -118,6 +118,9 @@ export const App: React.FC = () => {
       style={{
         display: 'flex', gap: 22, flexWrap: 'wrap', alignItems: 'flex-start',
         justifyContent: 'center', padding: '28px 16px', boxSizing: 'border-box',
+        minHeight: '100vh',
+        background: '#14171f',
+        color: '#ece4d3',
       }}
     >
       <div style={{ flex: '1 1 480px', maxWidth: 620, minWidth: 320 }}>
@@ -125,9 +128,9 @@ export const App: React.FC = () => {
       </div>
       <div aria-label="Live preview" style={{ flex: '0 1 auto' }}>
         <p style={{
-          margin: '0 0 8px', fontWeight: 800, color: '#1f3157',
-          background: '#efe4cc', display: 'inline-block', padding: '4px 12px',
-          borderRadius: 999,
+          margin: '0 0 8px', fontWeight: 800, color: '#ece4d3',
+          background: '#232938', display: 'inline-block', padding: '4px 12px',
+          borderRadius: 999, border: '1px solid #3a4559',
         }}>
           🪡 Live swatch preview
         </p>
@@ -144,7 +147,7 @@ export const App: React.FC = () => {
 
 const gearStyle: React.CSSProperties = {
   position: 'fixed', right: 14, bottom: 14, zIndex: 10,
-  padding: '9px 16px', borderRadius: 999, border: '2px solid #1f3157',
-  background: '#efe4cc', color: '#1f3157', font: 'inherit', fontWeight: 800,
-  cursor: 'pointer', boxShadow: '0 6px 18px rgba(20,16,8,.35)',
+  padding: '9px 16px', borderRadius: 999, border: '2px solid #4c5a73',
+  background: '#1c212c', color: '#ece4d3', font: 'inherit', fontWeight: 800,
+  cursor: 'pointer', boxShadow: '0 6px 18px rgba(0,0,0,.5)',
 };
