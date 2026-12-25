@@ -526,6 +526,7 @@ const YarnSwatch: React.FC<{
 
 const panelStyle: React.CSSProperties = {
   padding: 26, borderRadius: 16,
+  maxHeight: '100%', overflowY: 'auto', minHeight: 0,
   background: '#1c212c', color: '#ece4d3',
   backgroundImage:
     'repeating-linear-gradient(45deg, rgba(236,228,211,.035) 0 2px, transparent 2px 7px),' +

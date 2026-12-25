@@ -54,9 +54,14 @@ export const App: React.FC = () => {
       aria-live="polite"
       style={{
         width: config.width,
+        maxWidth: '100%',
         padding: 8,
         boxSizing: 'border-box',
-        minHeight: showPanel ? undefined : '100vh',
+        height: showPanel ? undefined : '100%',
+        maxHeight: showPanel ? '100%' : undefined,
+        minHeight: 0,
+        overflow: 'hidden',
+        flex: showPanel ? '0 1 auto' : undefined,
         background: BACKDROPS[config.backdrop],
         backgroundImage: config.backdrop === 'transparent' ? undefined :
           'repeating-linear-gradient(45deg, rgba(0,0,0,.13) 0 2px, transparent 2px 7px),' +
@@ -75,9 +80,11 @@ export const App: React.FC = () => {
       <div style={{
         display: 'flex',
         flexDirection: config.align === 'top' ? 'column-reverse' : 'column',
-        justifyContent: config.align === 'top' ? 'flex-end' : 'flex-end',
+        justifyContent: 'flex-end',
         gap: 10,
-        minHeight: showPanel ? undefined : 'calc(100vh - 16px)',
+        height: showPanel ? '100%' : 'calc(100% - 16px)',
+        minHeight: 0,
+        overflow: 'hidden',
       }}>
         {messages.map(({ message, unravelAt }) => (
           <KnitMessage
@@ -116,18 +123,29 @@ export const App: React.FC = () => {
     <div
       className="knit-panel"
       style={{
-        display: 'flex', gap: 22, flexWrap: 'wrap', alignItems: 'flex-start',
-        justifyContent: 'center', padding: '28px 16px', boxSizing: 'border-box',
-        minHeight: '100vh',
+        display: 'flex', gap: 22, flexWrap: 'nowrap', alignItems: 'stretch',
+        justifyContent: 'center', padding: '20px 16px', boxSizing: 'border-box',
+        overflow: 'hidden',
         background: '#14171f',
         color: '#ece4d3',
       }}
     >
-      <div style={{ flex: '1 1 480px', maxWidth: 620, minWidth: 320 }}>
+      <div style={{
+        flex: '1 1 480px', maxWidth: 620, minWidth: 300,
+        minHeight: 0, height: '100%', display: 'flex', flexDirection: 'column',
+      }}>
         <SettingsPanel config={config} onChange={patch} />
       </div>
-      <div aria-label="Live preview" style={{ flex: '0 1 auto' }}>
+      <div
+        aria-label="Live preview"
+        style={{
+          flex: '0 1 auto', minWidth: 0, minHeight: 0, height: '100%',
+          display: 'flex', flexDirection: 'column', alignItems: 'flex-start',
+          overflow: 'hidden',
+        }}
+      >
         <p style={{
+          flex: '0 0 auto',
           margin: '0 0 8px', fontWeight: 800, color: '#ece4d3',
           background: '#232938', display: 'inline-block', padding: '4px 12px',
           borderRadius: 999, border: '1px solid #3a4559',
@@ -136,7 +154,11 @@ export const App: React.FC = () => {
         </p>
         {overlay}
         {!setupView && (
-          <button type="button" onClick={() => setPanelOpen(false)} style={{ ...gearStyle, position: 'static', marginTop: 12 }}>
+          <button
+            type="button"
+            onClick={() => setPanelOpen(false)}
+            style={{ ...gearStyle, position: 'static', flex: '0 0 auto', marginTop: 12 }}
+          >
             Close pattern book
           </button>
         )}
