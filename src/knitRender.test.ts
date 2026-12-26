@@ -154,15 +154,15 @@ describe('snapCellColour', () => {
 });
 
 describe('legibleGauge guardrail', () => {
-  it('clamps gauge to a legible share of font size', () => {
-    expect(legibleGauge(19.5, 3.0)).toBe(3.0);
-    expect(legibleGauge(24, 5.6)).toBe(4.56);
-    expect(legibleGauge(13, 7)).toBe(2.47);
+  it('clamps gauge to a legible whole-pixel share of font size', () => {
+    expect(legibleGauge(20, 3)).toBe(3);
+    expect(legibleGauge(24, 6)).toBe(4);
+    expect(legibleGauge(13, 7)).toBe(2);
   });
 
   it('applies through URL parsing', () => {
-    expect(parseConfig('?gauge=7&font=13').gauge).toBe(2.47);
-    expect(parseConfig('?gauge=3&font=19.5').gauge).toBe(3);
+    expect(parseConfig('?gauge=7&font=13').gauge).toBe(2);
+    expect(parseConfig('?gauge=3&font=20').gauge).toBe(3);
   });
 });
 

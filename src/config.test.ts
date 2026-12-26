@@ -20,8 +20,8 @@ describe('parseConfig', () => {
   });
   it('defaults match the original overlay', () => {
     const config = parseConfig('?demo=1');
-    expect(config.gauge).toBe(3.0);
-    expect(config.fontSize).toBe(19.5);
+    expect(config.gauge).toBe(3);
+    expect(config.fontSize).toBe(20);
     expect(config.knitMs).toBe(900);
     expect(config.unravelMs).toBe(1100);
     expect(config.yarn).toBe('per-user');
@@ -37,7 +37,7 @@ describe('parseConfig', () => {
     const config = parseConfig(
       '?demo=1&gauge=99&font=2&knit=10&unravel=99999&yarn=red-cream&stitch=garter' +
       '&emoteSnap=yarn&bg=navy&needles=0&bands=0&time=1&align=top&motion=full');
-    expect(config.gauge).toBe(2.47); // legibility clamp: 13px font caps gauge
+    expect(config.gauge).toBe(2); // legibility clamp: 13px font caps gauge to whole px
     expect(config.fontSize).toBe(13);
     expect(config.knitMs).toBe(150);
     expect(config.unravelMs).toBe(4000);
@@ -66,11 +66,11 @@ describe('parseConfig', () => {
 
 describe('CONFIG_SCHEMA, clampConfig & fieldBounds', () => {
   it('re-clamps gauge live when fontSize shrinks', () => {
-    const chunky = clampConfig({ fontSize: 26, gauge: 4.6 });
-    expect(chunky.gauge).toBe(4.6);
+    const chunky = clampConfig({ fontSize: 26, gauge: 4 });
+    expect(chunky.gauge).toBe(4);
     const shrunk = clampConfig({ fontSize: 13 }, chunky);
     expect(shrunk.fontSize).toBe(13);
-    expect(shrunk.gauge).toBe(2.47);
+    expect(shrunk.gauge).toBe(2);
   });
 
   it('exposes exact schema bounds for SettingsPanel sliders', () => {
@@ -79,7 +79,7 @@ describe('CONFIG_SCHEMA, clampConfig & fieldBounds', () => {
       max: CONFIG_SCHEMA.gauge.max,
       step: CONFIG_SCHEMA.gauge.step,
     });
-    expect(fieldBounds('fontSize')).toEqual({ min: 13, max: 30, step: 0.5 });
+    expect(fieldBounds('fontSize')).toEqual({ min: 13, max: 30, step: 1 });
     expect(fieldBounds('maxMessages')).toEqual({ min: 1, max: 40, step: 1 });
   });
 });
@@ -98,7 +98,7 @@ describe('overlayUrl', () => {
       ttlSeconds: 0,
       width: 560,
       fontSize: 22,
-      gauge: 4.1,
+      gauge: 4,
       knitMs: 1600,
       unravelMs: 700,
       yarn: 'green-cream' as const,

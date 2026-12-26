@@ -31,10 +31,10 @@ describe('applyPattern', () => {
     expect(applied.platform).toBe('kick');
     expect(applied.channel).toBe('cozy');
     expect(applied.panel).toBe(true);
-    expect(applied.gauge).toBe(4.6);
+    expect(applied.gauge).toBe(4);
     expect(styleMatches(applied, chunky.style)).toBe(true);
     // A tweak after applying reads as modified.
-    expect(styleMatches({ ...applied, gauge: 4.5 }, chunky.style)).toBe(false);
+    expect(styleMatches({ ...applied, gauge: 3 }, chunky.style)).toBe(false);
     // And the OBS URL carries the pattern, channel intact.
     const url = overlayUrl(applied, 'http://localhost:3100');
     expect(parseConfig(new URL(url).search)).toEqual({ ...applied, panel: false });
@@ -44,7 +44,7 @@ describe('applyPattern', () => {
 describe('user patterns', () => {
   it('round-trips through versioned storage', () => {
     const mine = makeUserPattern('  Stream night  ',
-      { ...DEFAULT_CONFIG, gauge: 3.6, backdrop: 'navy' }, 1234);
+      { ...DEFAULT_CONFIG, gauge: 3, backdrop: 'navy' }, 1234);
     expect(mine.name).toBe('Stream night');
     const restored = parseStoredPatterns(serializePatterns([mine]));
     expect(restored).toEqual([mine]);
@@ -64,7 +64,7 @@ describe('user patterns', () => {
       }],
     });
     const [pattern] = parseStoredPatterns(raw);
-    expect(pattern.style.gauge).toBe(3.71); // sanitized, then legibility-clamped
+    expect(pattern.style.gauge).toBe(3); // sanitized, then legibility-clamped to whole px
     expect(pattern.style.yarn).toBe('per-user');
     expect(pattern.style.stitch).toBe('stockinette');
     expect(pattern.style.emoteSnap).toBe('colourwork');

@@ -103,12 +103,12 @@ export const CONFIG_SCHEMA: ConfigSchema = {
     default: 440, group: 'style',
   },
   fontSize: {
-    param: 'font', kind: 'num', min: 13, max: 30, step: 0.5,
-    default: 19.5, group: 'style',
+    param: 'font', kind: 'num', min: 13, max: 30, step: 1, round: true,
+    default: 20, group: 'style',
   },
   gauge: {
-    param: 'gauge', kind: 'num', min: 2.2, max: 7, step: 0.1,
-    default: 3.0, group: 'style',
+    param: 'gauge', kind: 'num', min: 2, max: 7, step: 1, round: true,
+    default: 3, group: 'style',
   },
   knitMs: {
     param: 'knit', kind: 'num', min: 150, max: 4000, step: 50, round: true,
@@ -177,7 +177,8 @@ export function fieldBounds(key: NumericConfigKey): { min: number; max: number; 
 export const MAX_GAUGE_RATIO = 0.19;
 
 export function legibleGauge(fontSize: number, gauge: number): number {
-  return Math.round(Math.min(gauge, fontSize * MAX_GAUGE_RATIO) * 100) / 100;
+  const maxForFont = Math.max(CONFIG_SCHEMA.gauge.min, Math.floor(fontSize * MAX_GAUGE_RATIO));
+  return Math.max(CONFIG_SCHEMA.gauge.min, Math.min(Math.round(gauge), maxForFont));
 }
 
 const clampNumber = (value: number, spec: NumField, fallback: number): number => {

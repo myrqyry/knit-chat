@@ -199,7 +199,7 @@ export const KnitMessage: React.FC<Props> = ({
     if (!canvas) return;
     let cancelled = false;
 
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.max(1, Math.min(2, Math.round(window.devicePixelRatio || 1)));
     canvas.width = Math.round(card.width * dpr);
     canvas.height = Math.round((card.height + 26) * dpr);
     const ctx = canvas.getContext('2d')!;

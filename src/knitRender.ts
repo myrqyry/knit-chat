@@ -12,8 +12,11 @@ import { colourwayFor, isPatternedBand, type Colourway } from './yarn';
 // The demo knits 10x8px stitches; chat text needs a finer gauge to stay
 // legible at stream scale. Gauge (stitch width) is a setting; height
 // keeps the demo's squat stocking-stitch ratio.
-export const DEFAULT_GAUGE = 3.0;
+export const DEFAULT_GAUGE = 3;
 const STITCH_RATIO = 3.3 / 3.6;
+function stitchHeightFor(stitchW: number): number {
+  return Math.max(1, Math.round(stitchW * STITCH_RATIO));
+}
 const PAD = 15;
 // Sans with open apertures survives stitch sampling far better than a
 // serif: serifs and thin strokes vanish between stitches.
@@ -106,14 +109,14 @@ function tokenize(
 export function layoutCard(message: ChatMessage, width: number, options: CardOptions): KnitCard {
   const colourway = colourwayFor(message.user.username, options.yarn);
   const patterned = options.bands && isPatternedBand(message.user.roles);
-  const stitchW = options.gauge;
-  const bodyFont = `700 ${options.fontSize}px ${FONT_STACK}`;
-  const nameFont = `800 ${options.fontSize + 1}px ${FONT_STACK}`;
+  const stitchW = Math.max(1, Math.round(options.gauge));
+  const bodyFont = `700 ${Math.round(options.fontSize)}px ${FONT_STACK}`;
+  const nameFont = `800 ${Math.round(options.fontSize) + 1}px ${FONT_STACK}`;
   const lineH = Math.round(options.fontSize * 1.44);
   const emoteSize = Math.round(options.fontSize * 1.19);
   const scratch = document.createElement('canvas').getContext('2d')!;
   scratch.font = bodyFont;
-  setLetterSpacing(scratch, '0.5px');
+  setLetterSpacing(scratch, '1px');
   const inner = Math.max(20, width - PAD * 2);
   const tokens = tokenize(message, (text) => scratch.measureText(text).width, emoteSize, inner);
   const lines: Token[][] = [[]];
@@ -135,7 +138,7 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
   const time = options.timestamps
     ? new Date(message.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     : '';
-  const stitchH = stitchW * STITCH_RATIO;
+  const stitchH = stitchHeightFor(stitchW);
   const totalCols = Math.ceil(width / stitchW);
   const startCol = Math.max(1, Math.round(PAD / stitchW));
   const startRow = Math.max(1, Math.ceil((bandH + 2) / stitchH));
@@ -201,12 +204,12 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
     if (!stitchUsername) {
       ctx.fillStyle = colourway.accent;
       ctx.font = nameFont;
-      setLetterSpacing(ctx, '1.2px');
+      setLetterSpacing(ctx, '1px');
       ctx.fillText(upperName, PAD, bandH + 4);
     }
     if (time) {
       ctx.fillStyle = colourway.ink;
-      ctx.font = `700 ${Math.max(11, options.fontSize - 4)}px ${FONT_STACK}`;
+      ctx.font = `700 ${Math.max(11, Math.round(options.fontSize) - 4)}px ${FONT_STACK}`;
       setLetterSpacing(ctx, '0px');
       ctx.textAlign = 'right';
       ctx.fillText(time, width - PAD, bandH + 7);
@@ -214,7 +217,7 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
     }
     ctx.fillStyle = colourway.ink;
     ctx.font = bodyFont;
-    setLetterSpacing(ctx, '0.5px');
+    setLetterSpacing(ctx, '1px');
     lines.forEach((line, index) => {
       let x = PAD;
       const y = bandH + nameH + 2 + index * lineH;
@@ -431,7 +434,7 @@ export function quantizeDyeLot(tone: number): number {
 // per (colour, gauge, variant, kind) so animation frames only blit.
 
 const SPRITE_SCALE = 4;
-const SPRITE_PAD = 1.2; // css px of overflow for shadow/highlight
+const SPRITE_PAD = 1; // whole css px of overflow for shadow/highlight
 const MAX_YARN_SPRITES = 640;
 const MAX_EMOTE_SPRITES = 512;
 
@@ -749,8 +752,8 @@ function cellGrid(
   ) {
     return cached;
   }
-  const stitchW = gauge;
-  const stitchH = stitchW * STITCH_RATIO;
+  const stitchW = Math.max(1, Math.round(gauge));
+  const stitchH = stitchHeightFor(stitchW);
   const cols = Math.ceil(card.width / stitchW);
   const rows = Math.ceil(card.height / stitchH);
   const pixels = readFlatPixelsSafe(flat, card);
@@ -879,7 +882,7 @@ function ensureBakedRows(
   dpr: number,
 ): HTMLCanvasElement | null {
   if (typeof document === 'undefined') return null;
-  const backingDpr = Math.min(2, Math.max(1, dpr));
+  const backingDpr = Math.min(2, Math.max(1, Math.round(dpr)));
   const logicalW = Math.max(cardWidth, grid.cols * stitchW) + SPRITE_PAD * 2;
   const logicalH = grid.rows * stitchH + SPRITE_PAD * 2;
   const pixelW = Math.ceil(logicalW * backingDpr);
@@ -956,8 +959,8 @@ export function renderKnit(
   options: RenderOptions,
 ) {
   const { width, height } = card;
-  const stitchW = options.gauge;
-  const stitchH = stitchW * STITCH_RATIO;
+  const stitchW = Math.max(1, Math.round(options.gauge));
+  const stitchH = stitchHeightFor(stitchW);
   const stitch: StitchPattern = options.stitch ?? 'stockinette';
   const emoteSnap: EmoteSnapMode = options.emoteSnap ?? 'colourwork';
   const dpr = options.dpr ?? 1;
@@ -995,8 +998,8 @@ export function renderKnit(
     const includeBottomBleed = fullRows === rows || grid.bakedRows === fullRows;
     const logicalBlitH = SPRITE_PAD + fullRows * stitchH + (includeBottomBleed ? SPRITE_PAD : 0);
     const srcH = Math.min(rowsCanvas.height, Math.ceil(logicalBlitH * backingDpr));
-    const dstW = rowsCanvas.width / backingDpr;
-    const dstH = srcH / backingDpr;
+    const dstW = Math.round(rowsCanvas.width / backingDpr);
+    const dstH = Math.round(srcH / backingDpr);
     ctx.drawImage(
       rowsCanvas,
       0, 0, rowsCanvas.width, srcH,
@@ -1026,7 +1029,7 @@ export function renderKnit(
     ctx.fillStyle = roll;
     ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = 'rgba(255,252,240,0.16)';
-    ctx.fillRect(0, 0, width, 1.4);
+    ctx.fillRect(0, 0, width, 1);
   }
 
   // Subtle pointer-hover fabric dent (dimple + lower-right rim highlight).

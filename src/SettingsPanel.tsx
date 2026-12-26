@@ -150,7 +150,7 @@ export const SettingsPanel: React.FC<Props> = ({ config, onChange }) => {
         min={fieldBounds('gauge').min}
         max={Math.max(fieldBounds('gauge').min, legibleGauge(config.fontSize, fieldBounds('gauge').max))}
         step={fieldBounds('gauge').step}
-        format={(v) => `${v.toFixed(1)}px stitches`}
+        format={(v) => `${Math.round(v)}px stitches`}
         onChange={(gauge) => onChange({ gauge })}
       />
       <Slider label="Text size" value={config.fontSize} {...fieldBounds('fontSize')}
@@ -339,7 +339,7 @@ const Patterns: React.FC<Props> = ({ config, onChange }) => {
               }}
             >
               <strong>{pattern.name}{active ? ' ✓' : ''}</strong>
-              <span style={{ display: 'block', fontSize: 12.5, fontWeight: 500, marginTop: 3 }}>
+              <span style={{ display: 'block', fontSize: 13, fontWeight: 500, marginTop: 3 }}>
                 {pattern.blurb}
               </span>
             </button>
@@ -423,7 +423,7 @@ const Patterns: React.FC<Props> = ({ config, onChange }) => {
           onChange={(event) => setImportText(event.target.value)}
           rows={3}
           placeholder='{"kind":"knit-chat-pattern", …}'
-          style={{ ...inputStyle, fontFamily: 'monospace', fontSize: 12.5, resize: 'vertical' }}
+          style={{ ...inputStyle, fontFamily: 'monospace', fontSize: 13, resize: 'vertical' }}
         />
       </label>
       <button
@@ -504,7 +504,7 @@ const YarnSwatch: React.FC<{
 }> = ({ label, bg, ink, checked, onChange }) => (
   <label style={{
     display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-    cursor: 'pointer', fontSize: 11.5, fontWeight: 700, textAlign: 'center',
+    cursor: 'pointer', fontSize: 12, fontWeight: 700, textAlign: 'center',
     width: 76, color: '#e4dccb',
   }}>
     <input
