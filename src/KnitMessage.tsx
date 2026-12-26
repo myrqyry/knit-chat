@@ -190,6 +190,8 @@ export const KnitMessage: React.FC<Props> = ({
   const onGoneRef = useRef(onGone);
   onGoneRef.current = onGone;
   const wakeRef = useRef<() => void>(() => {});
+  const repaintRef = useRef<() => void>(() => {});
+  const hoverPointRef = useRef<{ x: number; y: number } | null>(null);
   const prevUnravelAtRef = useRef(unravelAt);
 
   useEffect(() => {
@@ -232,12 +234,15 @@ export const KnitMessage: React.FC<Props> = ({
           stitch: stitchPattern,
           emoteSnap: snapMode,
           dpr,
+          reducedMotion,
+          hoverPoint: hoverPointRef.current,
         });
       },
       onGone: () => onGoneRef.current(message.id),
     });
 
     wakeRef.current = () => controller.wake();
+    repaintRef.current = () => controller.repaintNow();
     controller.start();
 
     const uniqueUrls = [...new Set(card.emoteUrls)];
@@ -264,6 +269,7 @@ export const KnitMessage: React.FC<Props> = ({
     return () => {
       cancelled = true;
       wakeRef.current = () => {};
+      repaintRef.current = () => {};
       controller.dispose();
     };
   }, [card, message.id, reducedMotion, gauge, stitch, emoteSnap, demo]);
@@ -277,11 +283,26 @@ export const KnitMessage: React.FC<Props> = ({
     }
   }, [unravelAt]);
 
+  const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (reducedMotion) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    hoverPointRef.current = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    repaintRef.current();
+  };
+
+  const handlePointerLeave = () => {
+    if (!hoverPointRef.current) return;
+    hoverPointRef.current = null;
+    repaintRef.current();
+  };
+
   return (
     <canvas
       ref={canvasRef}
       role="img"
       aria-label={`${message.user.displayName || message.user.username}: ${message.text}`}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
       style={{ width: card.width, height: card.height + 26, display: 'block' }}
     />
   );

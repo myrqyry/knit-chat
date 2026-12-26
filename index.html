@@ -13,6 +13,22 @@
         text-rendering: optimizeLegibility;
       }
       .knit-panel { height: 100vh; height: 100dvh; overflow: hidden; }
+      .knit-sewn-btn {
+        transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+      }
+      .knit-sewn-btn:hover {
+        transform: rotate(-3deg) scale(1.04);
+        border-color: #6a7c9c;
+        box-shadow:
+          inset 0 0 0 2px #11151d,
+          inset 0 0 0 4px rgba(236, 228, 211, 0.16),
+          0 8px 22px rgba(0, 0, 0, 0.58),
+          0 2px 0 #0d1016;
+      }
+      .knit-sewn-btn:focus-visible {
+        outline: 3px solid #e47b68;
+        outline-offset: 3px;
+      }
     </style>
   </head>
   <body>

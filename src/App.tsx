@@ -121,11 +121,21 @@ export const App: React.FC = () => {
         {config.demo && (
           <button
             type="button"
+            className="knit-sewn-btn"
             onClick={() => setPanelOpen(true)}
             aria-label="Open the pattern book settings"
             style={gearStyle}
           >
-            🧶 Pattern book
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" style={{ flex: '0 0 auto' }}>
+              <circle cx="8" cy="8" r="7" fill="#232938" stroke="#4c5a73" strokeWidth="1.2" />
+              <circle cx="5.6" cy="5.6" r="1.2" fill="#0d1016" />
+              <circle cx="10.4" cy="5.6" r="1.2" fill="#0d1016" />
+              <circle cx="5.6" cy="10.4" r="1.2" fill="#0d1016" />
+              <circle cx="10.4" cy="10.4" r="1.2" fill="#0d1016" />
+              <line x1="5.6" y1="5.6" x2="10.4" y2="10.4" stroke="#e47b68" strokeWidth="1.1" strokeLinecap="round" />
+              <line x1="10.4" y1="5.6" x2="5.6" y2="10.4" stroke="#e47b68" strokeWidth="1.1" strokeLinecap="round" />
+            </svg>
+            Pattern book
           </button>
         )}
       </>
@@ -182,7 +192,14 @@ export const App: React.FC = () => {
 
 const gearStyle: React.CSSProperties = {
   position: 'fixed', right: 14, bottom: 14, zIndex: 10,
+  display: 'inline-flex', alignItems: 'center', gap: 8,
   padding: '9px 16px', borderRadius: 999, border: '2px solid #4c5a73',
-  background: '#1c212c', color: '#ece4d3', font: 'inherit', fontWeight: 800,
-  cursor: 'pointer', boxShadow: '0 6px 18px rgba(0,0,0,.5)',
+  background: 'radial-gradient(circle at 32% 28%, #2a3142 0%, #1c212c 68%, #151922 100%)',
+  color: '#ece4d3', font: 'inherit', fontWeight: 800,
+  cursor: 'pointer',
+  boxShadow:
+    'inset 0 0 0 2px #11151d,' +
+    'inset 0 0 0 4px rgba(236, 228, 211, 0.1),' +
+    '0 6px 18px rgba(0, 0, 0, 0.52),' +
+    '0 2px 0 #0d1016',
 };

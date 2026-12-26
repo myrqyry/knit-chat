@@ -1,5 +1,11 @@
 import type { ChatMessage } from '@myrqyry/chatbus';
 import type { EmoteSnapMode, StitchPattern, YarnMode } from './config';
+import {
+  STITCH_FONT_HEIGHT,
+  isStitchFontSupported,
+  measureStitchTextCols,
+  stampStitchText,
+} from './stitchFont';
 import { colourwayFor, isPatternedBand, type Colourway } from './yarn';
 
 // === Stitch geometry ===
@@ -40,6 +46,14 @@ interface Token {
   width: number;
 }
 
+export interface StitchUsernameMeta {
+  text: string;
+  startCol: number;
+  startRow: number;
+  availableRows: number;
+  accent: Rgb;
+}
+
 export interface KnitCard {
   width: number;
   height: number;
@@ -56,6 +70,8 @@ export interface KnitCard {
   emoteRects: EmoteRect[];
   /** Subset of emoteRects whose image was actually drawn in the latest paintFlat. */
   activeEmoteRects: EmoteRect[];
+  /** Grid-native 5x7 stitch username metadata when supported & room fits. */
+  stitchUsername?: StitchUsernameMeta;
 }
 
 function tokenize(
@@ -115,9 +131,30 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
   const nameH = Math.round(options.fontSize * 1.36);
   const height = bandH * 2 + nameH + lines.length * lineH + PAD;
   const name = message.user.displayName || message.user.username;
+  const upperName = name.toUpperCase();
   const time = options.timestamps
     ? new Date(message.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     : '';
+  const stitchH = stitchW * STITCH_RATIO;
+  const totalCols = Math.ceil(width / stitchW);
+  const startCol = Math.max(1, Math.round(PAD / stitchW));
+  const startRow = Math.max(1, Math.ceil((bandH + 2) / stitchH));
+  const availableRows = Math.floor((bandH + nameH) / stitchH) - startRow;
+  const timeCols = time ? Math.ceil((time.length * options.fontSize * 0.65) / stitchW) + 2 : 0;
+  const maxNameCols = Math.max(0, totalCols - startCol - Math.round(PAD / stitchW) - timeCols);
+  const canUseStitchFont =
+    isStitchFontSupported(upperName) &&
+    availableRows >= STITCH_FONT_HEIGHT &&
+    measureStitchTextCols(upperName) <= maxNameCols;
+  const stitchUsername: StitchUsernameMeta | undefined = canUseStitchFont
+    ? {
+        text: upperName,
+        startCol,
+        startRow: startRow + Math.floor((availableRows - STITCH_FONT_HEIGHT) / 2),
+        availableRows,
+        accent: hexToRgb(colourway.accent),
+      }
+    : undefined;
 
   const emoteRects: EmoteRect[] = [];
   lines.forEach((line, index) => {
@@ -158,13 +195,15 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
         ctx.fill();
       }
     }
-    // Username: heavier, letterspaced, accent yarn — hierarchy that
-    // survives sampling even when body text is small.
-    ctx.fillStyle = colourway.accent;
-    ctx.font = nameFont;
-    setLetterSpacing(ctx, '1.2px');
+    // Username: grid-native 5x7 stitch font when ASCII & >=7 rows fit;
+    // otherwise heavier, letterspaced, accent yarn raster fallback.
     ctx.textBaseline = 'top';
-    ctx.fillText(name.toUpperCase(), PAD, bandH + 4);
+    if (!stitchUsername) {
+      ctx.fillStyle = colourway.accent;
+      ctx.font = nameFont;
+      setLetterSpacing(ctx, '1.2px');
+      ctx.fillText(upperName, PAD, bandH + 4);
+    }
     if (time) {
       ctx.fillStyle = colourway.ink;
       ctx.font = `700 ${Math.max(11, options.fontSize - 4)}px ${FONT_STACK}`;
@@ -206,6 +245,7 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
     emoteUrls: tokens.flatMap((token) => (token.url ? [token.url] : [])),
     emoteRects,
     activeEmoteRects,
+    stitchUsername,
   };
 }
 
@@ -235,6 +275,28 @@ export function hexToRgb(hex: string): Rgb {
 export function shade([r, g, b]: Rgb, factor: number): Rgb {
   const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v * factor)));
   return [clamp(r), clamp(g), clamp(b)];
+}
+
+/** Hue-shifted yarn shading: shadows tint toward cool-warm plum-brown
+ * ([0.42, 0.3, 0.38]) instead of flat grey; highlights lift toward white. */
+const SHADOW_TINT: readonly [number, number, number] = [0.42, 0.3, 0.38];
+
+export function toneRgb([r, g, b]: Rgb, amount: number): Rgb {
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  if (amount < 0) {
+    const t = Math.min(1, -amount);
+    return [
+      clamp(r + (r * SHADOW_TINT[0] - r) * t),
+      clamp(g + (g * SHADOW_TINT[1] - g) * t),
+      clamp(b + (b * SHADOW_TINT[2] - b) * t),
+    ];
+  }
+  const t = Math.min(1, amount);
+  return [
+    clamp(r + (255 - r) * t * 0.85),
+    clamp(g + (255 - g) * t * 0.85),
+    clamp(b + (255 - b) * t * 0.85),
+  ];
 }
 
 const css = ([r, g, b]: Rgb, alpha = 1) => `rgba(${r},${g},${b},${alpha})`;
@@ -492,17 +554,23 @@ export const STITCH_DRAWERS: Record<StitchKind, StitchDrawer> = {
     leg(leftX, topY + stitchH * 0.06, midX, botY - stitchH * 0.1);
     leg(rightX, topY + stitchH * 0.06, midX, botY - stitchH * 0.1);
     ctx.restore();
-    // Ply twist ticks — visible at chunky gauge, sub-pixel when fine.
-    if (stitchW >= 3.4) {
-      ctx.lineWidth = Math.max(0.5, stitchW * 0.13);
-      ctx.strokeStyle = css(dark, 0.28);
+    // Twisted-ply diagonal texture ticks — subtle spun feel even at default gauge.
+    if (stitchW >= 2.6) {
       for (const [x0, x1] of [[leftX, midX], [rightX, midX]] as const) {
-        for (const t of [0.3, 0.58]) {
+        for (const t of [0.28, 0.56, 0.8]) {
           const x = x0 + (x1 - x0) * t;
           const y = topY + (botY - topY) * t;
+          ctx.lineWidth = Math.max(0.45, stitchW * 0.12);
+          ctx.strokeStyle = css(dark, 0.24);
           ctx.beginPath();
           ctx.moveTo(x - stitchW * 0.13, y - stitchH * 0.05);
           ctx.lineTo(x + stitchW * 0.13, y + stitchH * 0.09);
+          ctx.stroke();
+          ctx.lineWidth = Math.max(0.35, stitchW * 0.08);
+          ctx.strokeStyle = css(light, 0.28);
+          ctx.beginPath();
+          ctx.moveTo(x - stitchW * 0.11, y - stitchH * 0.1);
+          ctx.lineTo(x + stitchW * 0.11, y + stitchH * 0.02);
           ctx.stroke();
         }
       }
@@ -548,9 +616,9 @@ export function drawStitchPrimitive(
   ctx.lineJoin = 'round';
   const palette: StitchPalette = {
     colour,
-    dark: shade(colour, 0.58),
-    mid: shade(colour, 0.88),
-    light: shade(colour, 1.3),
+    dark: toneRgb(colour, -0.58),
+    mid: toneRgb(colour, -0.18),
+    light: toneRgb(colour, 0.34),
     yarn: stitchW * 0.84,
   };
   STITCH_DRAWERS[kind](ctx, { stitchW, stitchH, jitter }, palette);
@@ -739,6 +807,23 @@ function cellGrid(
       }
     }
   }
+  if (card.stitchUsername) {
+    const su = card.stitchUsername;
+    stampStitchText(
+      su.text,
+      su.startCol,
+      su.startRow,
+      cols,
+      rows,
+      (row, col) => {
+        const index = row * cols + col;
+        const rowTone = 0.985 + hash01(row * 131 + 7) * 0.03;
+        const stitchTone = 0.97 + hash01(index + 1) * 0.06;
+        cells[index] = shade(su.accent, quantizeDyeLot(rowTone * stitchTone));
+        isEmote[index] = 0;
+      },
+    );
+  }
   const grid: CellGrid = {
     cols,
     rows,
@@ -836,12 +921,24 @@ function ensureBakedRows(
   return grid.rowsCanvas;
 }
 
+/** Boustrophedon (alternating row direction) stitch coordinate so yarn
+ * knits and unravels continuously across rows without teleporting. */
+export function boustrophedonCoord(index: number, cols: number): { row: number; col: number } {
+  const safeCols = Math.max(1, cols);
+  const row = Math.floor(index / safeCols);
+  const offset = index % safeCols;
+  const col = row % 2 === 1 ? offset : safeCols - 1 - offset;
+  return { row, col };
+}
+
 export interface RenderOptions {
   gauge: number;
   needles: boolean;
   stitch?: StitchPattern;
   emoteSnap?: EmoteSnapMode;
   dpr?: number;
+  reducedMotion?: boolean;
+  hoverPoint?: { x: number; y: number } | null;
 }
 
 /**
@@ -906,14 +1003,14 @@ export function renderKnit(
       -SPRITE_PAD, -SPRITE_PAD, dstW, dstH,
     );
     if (partialCols > 0 && fullRows < rows) {
-      for (let col = 0; col < partialCols; col++) {
+      for (let offset = 0; offset < partialCols; offset++) {
+        const { col } = boustrophedonCoord(fullRows * cols + offset, cols);
         drawStitchCell(ctx, grid, fullRows, col, stitchW, stitchH, spec);
       }
     }
   } else {
     for (let index = 0; index < knitted; index++) {
-      const col = index % cols;
-      const row = Math.floor(index / cols);
+      const { row, col } = boustrophedonCoord(index, cols);
       drawStitchCell(ctx, grid, row, col, stitchW, stitchH, spec);
     }
   }
@@ -932,33 +1029,97 @@ export function renderKnit(
     ctx.fillRect(0, 0, width, 1.4);
   }
 
-  if (options.needles && knitted < total) {
-    const col = knitted % cols;
-    const row = Math.floor(knitted / cols);
+  // Subtle pointer-hover fabric dent (dimple + lower-right rim highlight).
+  if (
+    !options.reducedMotion &&
+    options.hoverPoint &&
+    knitted > 0 &&
+    typeof ctx.createRadialGradient === 'function'
+  ) {
+    const { x: hx, y: hy } = options.hoverPoint;
+    const dentRadius = 62;
+    if (hx >= -dentRadius && hx <= width + dentRadius && hy >= -dentRadius && hy <= height + dentRadius) {
+      const grad = ctx.createRadialGradient(hx, hy, 2, hx, hy, dentRadius);
+      grad.addColorStop(0, 'rgba(10, 8, 14, 0.2)');
+      grad.addColorStop(0.55, 'rgba(10, 8, 14, 0.08)');
+      grad.addColorStop(1, 'rgba(10, 8, 14, 0)');
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(0, 0, width, Math.min(height, knittedRows * stitchH), 9);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  if (options.needles && knitted < total && !options.reducedMotion) {
+    const { row, col } = boustrophedonCoord(knitted, cols);
     const leadX = col * stitchW + stitchW / 2;
     const leadY = row * stitchH + stitchH / 2;
-    // Trailing yarn from the leading stitch, swaying as it hangs.
-    ctx.strokeStyle = card.colourway.accent;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(leadX, leadY);
+    const accentRgb = hexToRgb(card.colourway.accent);
     const sway = Math.sin(timeMs / 320) * 7;
-    ctx.bezierCurveTo(
-      leadX + 16, leadY + 10,
-      leadX + sway, leadY + 22,
-      leadX + sway * 1.6, height + 18,
-    );
-    ctx.stroke();
+    const endX = leadX + sway * 1.6;
+    const endY = height + 18;
+    const steps = 18;
+
+    // 3-pass kinked trailing yarn tail: dark outline, core yarn, dashed ply highlight.
+    const traceTail = () => {
+      ctx.beginPath();
+      ctx.moveTo(leadX, leadY);
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        const bx = leadX + (endX - leadX) * t + Math.sin(t * Math.PI) * 10;
+        const by = leadY + (endY - leadY) * t;
+        const amp = (unravelling ? 3.2 : 1.6) * Math.sin(t * Math.PI);
+        const kink = Math.sin(t * 22 - timeMs / 180) * amp;
+        ctx.lineTo(bx + kink, by);
+      }
+      ctx.stroke();
+    };
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = css(toneRgb(accentRgb, -0.55), 0.72);
+    ctx.lineWidth = 4.2;
+    traceTail();
+    ctx.strokeStyle = card.colourway.accent;
+    ctx.lineWidth = 2.6;
+    traceTail();
+    ctx.strokeStyle = css(toneRgb(accentRgb, 0.45), 0.85);
+    ctx.lineWidth = 1.1;
+    if (typeof ctx.setLineDash === 'function') ctx.setLineDash([2.5, 2.5]);
+    traceTail();
+    if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+    ctx.restore();
+
+    // Small bounded pool of drifting curved lint/fluff arcs while unravelling.
+    if (unravelling) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = css(toneRgb(accentRgb, 0.35), 0.55);
+      ctx.lineWidth = 1.1;
+      for (let i = 0; i < 6; i++) {
+        const phase = (timeMs / 900 + i * 0.19) % 1;
+        const driftX = leadX + Math.sin(i * 2.1 + timeMs / 420) * (10 + phase * 18);
+        const driftY = leadY - phase * 16 + (i % 2 === 0 ? 4 : -2);
+        const angle = i * 1.1 + phase * 2.2;
+        ctx.beginPath();
+        ctx.arc(driftX, driftY, 2.2 + (i % 3) * 0.9, angle, angle + 1.35);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     // Yarn ball at the end of the trail.
     ctx.fillStyle = card.colourway.accent;
     ctx.beginPath();
-    ctx.arc(leadX + sway * 1.6, height + 19, 6, 0, Math.PI * 2);
+    ctx.arc(endX, height + 19, 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = card.colourway.bg;
     ctx.lineWidth = 1.1;
     for (let i = -1; i <= 1; i++) {
       ctx.beginPath();
-      ctx.arc(leadX + sway * 1.6, height + 19, 4.4, i * 0.9, i * 0.9 + 2.2);
+      ctx.arc(endX, height + 19, 4.4, i * 0.9, i * 0.9 + 2.2);
       ctx.stroke();
     }
     if (!unravelling) {
