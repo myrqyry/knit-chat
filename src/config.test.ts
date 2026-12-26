@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CONFIG_SCHEMA, DEFAULT_CONFIG, clampConfig, fieldBounds, overlayUrl, parseConfig,
 } from './config';
-import { colourwayFor, isPatternedBand } from './yarn';
+import { COLOURWAYS, colourwayFor, isPatternedBand } from './yarn';
 
 describe('parseConfig', () => {
   it('parses channel overlays and clamps numbers', () => {
@@ -142,5 +142,18 @@ describe('yarn', () => {
     expect(isPatternedBand(['moderator'])).toBe(true);
     expect(isPatternedBand(['subscriber'])).toBe(true);
     expect(isPatternedBand(undefined)).toBe(false);
+  });
+  it('expanded palette preserves original 4 colourways and parses new dye IDs', () => {
+    expect(COLOURWAYS.length).toBeGreaterThanOrEqual(24);
+    expect(new Set(COLOURWAYS.map((c) => c.name)).size).toBe(COLOURWAYS.length);
+    expect(COLOURWAYS.slice(0, 4)).toEqual([
+      { name: 'cream-navy', bg: '#efe4cc', ink: '#1f3157', accent: '#c63f2c' },
+      { name: 'navy-cream', bg: '#1f3157', ink: '#f1e7d0', accent: '#e9a63a' },
+      { name: 'red-cream', bg: '#b93a2a', ink: '#f4ead6', accent: '#1d2b4d' },
+      { name: 'green-cream', bg: '#2c5a47', ink: '#f1e7d0', accent: '#e7ae45' },
+    ]);
+    expect(parseConfig('?yarn=terracotta-cream').yarn).toBe('terracotta-cream');
+    expect(parseConfig('?yarn=indigo-gold').yarn).toBe('indigo-gold');
+    expect(colourwayFor('anyone', 'teal-cream').name).toBe('teal-cream');
   });
 });

@@ -6,7 +6,7 @@ import {
   measureStitchTextCols,
   stampStitchText,
 } from './stitchFont';
-import { colourwayFor, isPatternedBand, type Colourway } from './yarn';
+import { YARN_DYE_HEXES, colourwayFor, isPatternedBand, type Colourway } from './yarn';
 
 // === Stitch geometry ===
 // The demo knits 10x8px stitches; chat text needs a finer gauge to stay
@@ -286,9 +286,10 @@ export function shade([r, g, b]: Rgb, factor: number): Rgb {
   return [clamp(r), clamp(g), clamp(b)];
 }
 
-/** Hue-shifted yarn shading: shadows tint toward cool-warm plum-brown
- * ([0.42, 0.3, 0.38]) instead of flat grey; highlights lift toward white. */
+/** Hue-shifted yarn shading: shadows tint toward cool-warm plum ([0.42, 0.3, 0.38])
+ * instead of flat grey; highlights lift gently toward warm cream light. */
 const SHADOW_TINT: readonly [number, number, number] = [0.42, 0.3, 0.38];
+const HIGHLIGHT_TINT: readonly [number, number, number] = [255, 250, 240];
 
 export function toneRgb([r, g, b]: Rgb, amount: number): Rgb {
   const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
@@ -302,9 +303,9 @@ export function toneRgb([r, g, b]: Rgb, amount: number): Rgb {
   }
   const t = Math.min(1, amount);
   return [
-    clamp(r + (255 - r) * t * 0.85),
-    clamp(g + (255 - g) * t * 0.85),
-    clamp(b + (255 - b) * t * 0.85),
+    clamp(r + (HIGHLIGHT_TINT[0] - r) * t * 0.85),
+    clamp(g + (HIGHLIGHT_TINT[1] - g) * t * 0.85),
+    clamp(b + (HIGHLIGHT_TINT[2] - b) * t * 0.85),
   ];
 }
 
@@ -372,6 +373,15 @@ export function snapCellColour(samples: Rgb[], colourway: Colourway): Rgb {
   return palette[0];
 }
 
+/** Curated yarn dye palette (RGB) derived from every colourway for harmonious
+ * emote colourwork quantization. */
+export const EXPANDED_YARN_PALETTE: readonly Rgb[] = YARN_DYE_HEXES.map(hexToRgb);
+
+/** Weighted RGB distance below which an emote colour snaps directly to a
+ * curated dye from the expanded yarn palette. Farther colours keep 5-bit
+ * quantized RGB so vivid accents and skin tones never turn muddy or flat. */
+const EMOTE_DYE_MATCH_DISTANCE = 32;
+
 /** Quantize emote RGB channels to 5-bit steps (32 levels per channel) so
  * colourwork emotes keep perceptual hue/shading while bounding sprite cache growth. */
 export function quantizeColourworkRgb([r, g, b]: Rgb): Rgb {
@@ -379,13 +389,32 @@ export function quantizeColourworkRgb([r, g, b]: Rgb): Rgb {
   return [q(r), q(g), q(b)];
 }
 
+/** Find the closest curated yarn dye within maxDistance, or return null. */
+export function nearestYarnDye(
+  colour: Rgb,
+  palette: readonly Rgb[] = EXPANDED_YARN_PALETTE,
+  maxDistance: number = EMOTE_DYE_MATCH_DISTANCE,
+): Rgb | null {
+  let best: Rgb | null = null;
+  let bestDist = maxDistance;
+  for (let i = 0; i < palette.length; i++) {
+    const d = colourDistance(colour, palette[i]);
+    if (d <= bestDist) {
+      bestDist = d;
+      best = palette[i];
+    }
+  }
+  return best;
+}
+
 /** Ground-truth colourwork sampling for cells overlapping a drawn emote rect:
- * filters out pure swatch background samples (transparent emote corners) and
- * preserves subtle skin tones, greys, creams, and navies instead of snapping
- * them into flat swatch yarns. */
+ * filters out pure swatch background samples (transparent emote corners), snaps
+ * close matches onto the expanded curated yarn palette, and preserves subtle
+ * skin tones, greys, creams, and vivid accents with 5-bit quantization. */
 export function snapColourworkCell(
   samples: Rgb[],
   bg: Rgb,
+  palette?: readonly Rgb[],
 ): { colour: Rgb; isEmote: boolean } {
   let fgCount = 0;
   let rSum = 0;
@@ -401,12 +430,14 @@ export function snapColourworkCell(
   }
   const total = samples.length || 1;
   if (fgCount / total >= EMOTE_COVERAGE) {
+    const avg: Rgb = [
+      Math.round(rSum / fgCount),
+      Math.round(gSum / fgCount),
+      Math.round(bSum / fgCount),
+    ];
+    const matched = palette ? nearestYarnDye(avg, palette) : null;
     return {
-      colour: quantizeColourworkRgb([
-        Math.round(rSum / fgCount),
-        Math.round(gSum / fgCount),
-        Math.round(bSum / fgCount),
-      ]),
+      colour: matched ?? quantizeColourworkRgb(avg),
       isEmote: true,
     };
   }
@@ -441,7 +472,7 @@ export function quantizeDyeLot(tone: number): number {
 
 const SPRITE_SCALE = 4;
 const SPRITE_PAD = 1; // whole css px of overflow for shadow/highlight
-const MAX_YARN_SPRITES = 640;
+const MAX_YARN_SPRITES = 1280;
 const MAX_EMOTE_SPRITES = 512;
 
 const yarnSpriteCache = new Map<string, HTMLCanvasElement>();
@@ -502,84 +533,108 @@ export interface StitchPatternSpec {
 }
 
 export const STITCH_DRAWERS: Record<StitchKind, StitchDrawer> = {
-  purl(ctx, { stitchW, stitchH, jitter }, { colour, dark, light, yarn }) {
-    // Garter bump: a horizontal yarn arc, lit on top, shadow beneath —
-    // used for cast-on/bind-off edge rows and garter/seed/rib ridges.
-    const cy = stitchH * 0.52;
-    const rx = stitchW * 0.42;
-    const ry = stitchH * 0.3;
-    ctx.strokeStyle = css(dark, 0.46);
-    ctx.lineWidth = yarn * 0.92;
+  purl(ctx, { stitchW, stitchH, jitter }, { colour, dark, mid, light, yarn }) {
+    // Garter bump: a plump horizontal yarn arc with a deeper tucked shadow
+    // underneath, subtle twist asymmetry, and warm top-left crest highlight.
+    const cy = stitchH * 0.51;
+    const rx = stitchW * 0.44;
+    const ry = stitchH * 0.31;
+    ctx.strokeStyle = css(dark, 0.5);
+    ctx.lineWidth = yarn * 0.96;
     ctx.beginPath();
-    ctx.ellipse(stitchW / 2, cy + stitchH * 0.18, rx, ry, 0, Math.PI * 0.05, Math.PI * 0.95);
+    ctx.ellipse(stitchW / 2 + stitchW * 0.02, cy + stitchH * 0.2, rx, ry, 0, Math.PI * 0.06, Math.PI * 0.94);
+    ctx.stroke();
+    ctx.strokeStyle = css(mid, 0.92);
+    ctx.lineWidth = yarn * 1.02;
+    ctx.beginPath();
+    ctx.ellipse(stitchW / 2 + jitter * 0.28, cy + stitchH * 0.04, rx, ry, -0.04, Math.PI * 0.03, Math.PI * 0.97);
     ctx.stroke();
     ctx.strokeStyle = css(colour);
-    ctx.lineWidth = yarn;
+    ctx.lineWidth = yarn * 0.96;
     ctx.beginPath();
-    ctx.ellipse(stitchW / 2 + jitter * 0.3, cy, rx, ry, 0, Math.PI * 0.02, Math.PI * 0.98);
+    ctx.ellipse(stitchW / 2 + jitter * 0.25 - stitchW * 0.02, cy - stitchH * 0.02, rx * 0.98, ry * 0.95, -0.03, Math.PI * 0.03, Math.PI * 0.97);
     ctx.stroke();
-    ctx.strokeStyle = css(light, 0.75);
+    ctx.strokeStyle = css(light, 0.78);
     ctx.lineWidth = yarn * 0.36;
     ctx.beginPath();
-    ctx.ellipse(stitchW / 2, cy - stitchH * 0.1, rx * 0.92, ry * 0.9, 0, Math.PI * 0.15, Math.PI * 0.85);
+    ctx.ellipse(stitchW / 2 - stitchW * 0.04, cy - stitchH * 0.12, rx * 0.88, ry * 0.86, 0, Math.PI * 0.14, Math.PI * 0.78);
     ctx.stroke();
   },
 
   knit(ctx, { stitchW, stitchH, jitter }, { colour, dark, mid, light, yarn }) {
-    const topY = stitchH * 0.1;
-    const botY = stitchH * 0.96;
-    const leftX = stitchW * 0.16 + jitter * stitchW * 0.08;
-    const rightX = stitchW * 0.84 - jitter * stitchW * 0.08;
-    const midX = stitchW / 2 + jitter * stitchW * 0.05;
-    const leg = (x0: number, y0: number, x1: number, y1: number) => {
+    // Overlapping V-leg silhouette with realistic rounded yarn thickness,
+    // slight S/Z twist asymmetry, deeper row-to-row tuck shading, and a
+    // softer inner crevice separation so stitches pop without dark grid noise.
+    const topLeftY = stitchH * 0.06;
+    const topRightY = stitchH * 0.1;
+    const botY = stitchH * 0.98;
+    const leftX = stitchW * 0.14 + jitter * stitchW * 0.07;
+    const rightX = stitchW * 0.86 - jitter * stitchW * 0.07;
+    const midX = stitchW * 0.49 + jitter * stitchW * 0.05;
+    const leg = (x0: number, y0: number, x1: number, y1: number, bowBias: number) => {
       ctx.beginPath();
       ctx.moveTo(x0, y0);
-      // Slight bow, like yarn under tension.
       ctx.quadraticCurveTo(
-        (x0 + x1) / 2 + (x0 < midX ? -stitchW * 0.04 : stitchW * 0.04),
-        (y0 + y1) / 2, x1, y1,
+        (x0 + x1) / 2 + bowBias * stitchW,
+        (y0 + y1) / 2 + stitchH * 0.02,
+        x1,
+        y1,
       );
       ctx.stroke();
     };
-    // Occlusion shadow where the stitch dives under the row above.
-    ctx.strokeStyle = css(dark, 0.42);
-    ctx.lineWidth = yarn * 1.02;
+    // Deeper row-to-row tuck occlusion shadow where the stitch dives under the row above.
+    ctx.strokeStyle = css(dark, 0.48);
+    ctx.lineWidth = yarn * 1.04;
     ctx.save();
-    ctx.translate(0, stitchH * 0.16);
-    leg(leftX, topY, midX, botY);
-    leg(rightX, topY, midX, botY);
+    ctx.translate(stitchW * 0.02, stitchH * 0.19);
+    leg(leftX, topLeftY, midX, botY, -0.06);
+    leg(rightX, topRightY, midX, botY, 0.05);
     ctx.restore();
-    // Legs: light falls from the upper left, right leg a touch darker.
-    ctx.lineWidth = yarn;
+
+    // Soft inner crevice valley between legs for clean V separation without harsh black lines.
+    ctx.strokeStyle = css(dark, 0.22);
+    ctx.lineWidth = Math.max(0.5, yarn * 0.28);
+    ctx.beginPath();
+    ctx.moveTo(midX, topLeftY + stitchH * 0.14);
+    ctx.lineTo(midX, botY - stitchH * 0.24);
+    ctx.stroke();
+
+    // Left & right legs: top-left warm light falls on the fuller left leg;
+    // right leg recedes slightly with cool-plum mid shading & subtle twist asymmetry.
+    ctx.lineWidth = yarn * 1.03;
     ctx.strokeStyle = css(colour);
-    leg(leftX, topY, midX, botY);
+    leg(leftX, topLeftY, midX - stitchW * 0.01, botY, -0.06);
+    ctx.lineWidth = yarn * 0.94;
     ctx.strokeStyle = css(mid);
-    leg(rightX, topY, midX, botY);
-    // Strand highlight along the top of each leg.
+    leg(rightX, topRightY, midX + stitchW * 0.01, botY, 0.05);
+
+    // Warm top-left strand highlight along the crest of each leg.
     ctx.lineWidth = yarn * 0.34;
-    ctx.strokeStyle = css(light, 0.8);
+    ctx.strokeStyle = css(light, 0.82);
     ctx.save();
-    ctx.translate(-stitchW * 0.07, -stitchH * 0.07);
-    leg(leftX, topY + stitchH * 0.06, midX, botY - stitchH * 0.1);
-    leg(rightX, topY + stitchH * 0.06, midX, botY - stitchH * 0.1);
+    ctx.translate(-stitchW * 0.08, -stitchH * 0.07);
+    leg(leftX, topLeftY + stitchH * 0.06, midX, botY - stitchH * 0.12, -0.05);
+    ctx.strokeStyle = css(light, 0.58);
+    leg(rightX, topRightY + stitchH * 0.06, midX, botY - stitchH * 0.12, 0.04);
     ctx.restore();
+
     // Twisted-ply diagonal texture ticks — subtle spun feel even at default gauge.
     if (stitchW >= 2.6) {
-      for (const [x0, x1] of [[leftX, midX], [rightX, midX]] as const) {
-        for (const t of [0.28, 0.56, 0.8]) {
+      for (const [x0, y0, x1] of [[leftX, topLeftY, midX], [rightX, topRightY, midX]] as const) {
+        for (const t of [0.26, 0.54, 0.79]) {
           const x = x0 + (x1 - x0) * t;
-          const y = topY + (botY - topY) * t;
-          ctx.lineWidth = Math.max(0.45, stitchW * 0.12);
-          ctx.strokeStyle = css(dark, 0.24);
+          const y = y0 + (botY - y0) * t;
+          ctx.lineWidth = Math.max(0.4, stitchW * 0.11);
+          ctx.strokeStyle = css(dark, 0.2);
           ctx.beginPath();
-          ctx.moveTo(x - stitchW * 0.13, y - stitchH * 0.05);
-          ctx.lineTo(x + stitchW * 0.13, y + stitchH * 0.09);
+          ctx.moveTo(x - stitchW * 0.12, y - stitchH * 0.04);
+          ctx.lineTo(x + stitchW * 0.12, y + stitchH * 0.08);
           ctx.stroke();
-          ctx.lineWidth = Math.max(0.35, stitchW * 0.08);
-          ctx.strokeStyle = css(light, 0.28);
+          ctx.lineWidth = Math.max(0.32, stitchW * 0.075);
+          ctx.strokeStyle = css(light, 0.26);
           ctx.beginPath();
-          ctx.moveTo(x - stitchW * 0.11, y - stitchH * 0.1);
-          ctx.lineTo(x + stitchW * 0.11, y + stitchH * 0.02);
+          ctx.moveTo(x - stitchW * 0.1, y - stitchH * 0.09);
+          ctx.lineTo(x + stitchW * 0.1, y + stitchH * 0.02);
           ctx.stroke();
         }
       }
@@ -625,10 +680,10 @@ export function drawStitchPrimitive(
   ctx.lineJoin = 'round';
   const palette: StitchPalette = {
     colour,
-    dark: toneRgb(colour, -0.58),
-    mid: toneRgb(colour, -0.18),
-    light: toneRgb(colour, 0.34),
-    yarn: stitchW * 0.84,
+    dark: toneRgb(colour, -0.54),
+    mid: toneRgb(colour, -0.16),
+    light: toneRgb(colour, 0.36),
+    yarn: stitchW * 0.88,
   };
   STITCH_DRAWERS[kind](ctx, { stitchW, stitchH, jitter }, palette);
 }
@@ -797,7 +852,7 @@ function cellGrid(
       const dyeLot = quantizeDyeLot(rowTone * stitchTone);
 
       if (activeEmotes.length > 0 && overlapsEmoteRect(cellX0, cellY0, cellX1, cellY1, activeEmotes)) {
-        const cw = snapColourworkCell(samples, bgRgb);
+        const cw = snapColourworkCell(samples, bgRgb, EXPANDED_YARN_PALETTE);
         if (cw.isEmote) {
           cells[index] = cw.colour;
           isEmote[index] = 1;
@@ -985,11 +1040,11 @@ export function renderKnit(
   // swatch lifts off the stream and stitches read as yarn, not pixels.
   if (knitted > 0) {
     const underHeight = Math.min(height, knittedRows * stitchH);
-    ctx.fillStyle = 'rgba(20,16,8,0.32)';
+    ctx.fillStyle = 'rgba(20,14,24,0.34)';
     ctx.beginPath();
     ctx.roundRect(3, 6, width - 4, underHeight - 1, 10);
     ctx.fill();
-    ctx.fillStyle = css(shade(hexToRgb(card.colourway.bg), 0.8));
+    ctx.fillStyle = css(toneRgb(hexToRgb(card.colourway.bg), -0.34));
     ctx.beginPath();
     ctx.roundRect(0, 0, width, underHeight, 9);
     ctx.fill();
@@ -1025,17 +1080,30 @@ export function renderKnit(
   }
 
   if (knitted === total) {
-    // Stocking stitch rolls at the sides: shade the selvedges, catch a
-    // highlight along the cast-on edge.
+    // Subtle top-left warm directional lighting across the swatch with a
+    // cool-plum shadow falloff toward the bottom-right corner.
+    const lightGrad = ctx.createLinearGradient(0, 0, width, height);
+    lightGrad.addColorStop(0, 'rgba(255,248,232,0.11)');
+    lightGrad.addColorStop(0.45, 'rgba(255,248,232,0)');
+    lightGrad.addColorStop(1, 'rgba(26,18,34,0.14)');
+    ctx.fillStyle = lightGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Stocking stitch rolls at the selvedge sides: crisp darker left/right
+    // edges so the swatch sits three-dimensionally off the backdrop.
     const roll = ctx.createLinearGradient(0, 0, width, 0);
-    roll.addColorStop(0, 'rgba(20,16,8,0.22)');
-    roll.addColorStop(0.035, 'rgba(20,16,8,0)');
-    roll.addColorStop(0.965, 'rgba(20,16,8,0)');
-    roll.addColorStop(1, 'rgba(20,16,8,0.26)');
+    roll.addColorStop(0, 'rgba(20,14,26,0.28)');
+    roll.addColorStop(0.035, 'rgba(20,14,26,0)');
+    roll.addColorStop(0.965, 'rgba(20,14,26,0)');
+    roll.addColorStop(1, 'rgba(20,14,26,0.32)');
     ctx.fillStyle = roll;
     ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = 'rgba(255,252,240,0.16)';
+
+    // Crisp cast-on top highlight & bind-off bottom tuck border.
+    ctx.fillStyle = 'rgba(255,250,238,0.22)';
     ctx.fillRect(0, 0, width, 1);
+    ctx.fillStyle = 'rgba(20,14,26,0.26)';
+    ctx.fillRect(0, Math.max(0, height - 2), width, 2);
   }
 
   // Subtle pointer-hover fabric dent (dimple + lower-right rim highlight).

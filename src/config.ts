@@ -1,6 +1,8 @@
+import { COLOURWAY_IDS } from './yarn';
+
 export type Platform = 'twitch' | 'kick';
 /** Yarn assignment: stable per-user hash, or one colourway for everyone. */
-export type YarnMode = 'per-user' | 'cream-navy' | 'navy-cream' | 'red-cream' | 'green-cream';
+export type YarnMode = 'per-user' | (typeof COLOURWAY_IDS)[number];
 export type StitchPattern = 'stockinette' | 'garter' | 'seed' | 'rib';
 export type EmoteSnapMode = 'colourwork' | 'yarn';
 export type Backdrop = 'transparent' | 'cream' | 'navy' | 'red' | 'green';
@@ -122,7 +124,7 @@ export const CONFIG_SCHEMA: ConfigSchema = {
   },
   yarn: {
     param: 'yarn', kind: 'enum',
-    values: ['per-user', 'cream-navy', 'navy-cream', 'red-cream', 'green-cream'] as const,
+    values: ['per-user', ...COLOURWAY_IDS] as readonly YarnMode[],
     default: 'per-user', group: 'style',
   },
   stitch: {

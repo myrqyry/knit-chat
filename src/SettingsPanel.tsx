@@ -98,9 +98,10 @@ export const SettingsPanel: React.FC<Props> = ({ config, onChange }) => {
 
       <h2 style={headingStyle}>🧶 Yarn &amp; gauge</h2>
       <fieldset style={fieldsetStyle}>
-        <legend style={legendStyle}>Yarn for everyone, or a ball per chatter</legend>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <legend style={legendStyle}>Yarn for everyone ({COLOURWAYS.length} colourways), or a ball per chatter</legend>
+        <div style={swatchGridStyle}>
           <YarnSwatch
+            compact
             label="Per chatter"
             bg="conic-gradient(#efe4cc 0 25%, #1f3157 0 50%, #b93a2a 0 75%, #2c5a47 0)"
             ink="#e47b68"
@@ -110,9 +111,11 @@ export const SettingsPanel: React.FC<Props> = ({ config, onChange }) => {
           {COLOURWAYS.map((colourway) => (
             <YarnSwatch
               key={colourway.name}
+              compact
               label={colourway.name.replace('-', ' / ')}
               bg={colourway.bg}
               ink={colourway.accent}
+              textDot={colourway.ink}
               checked={config.yarn === colourway.name}
               onChange={() => onChange({ yarn: colourway.name as YarnMode })}
             />
@@ -502,33 +505,71 @@ const YarnSwatch: React.FC<{
   label: string;
   bg: string;
   ink: string;
+  textDot?: string;
+  compact?: boolean;
   checked: boolean;
   onChange: () => void;
-}> = ({ label, bg, ink, checked, onChange }) => (
-  <label style={{
-    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-    cursor: 'pointer', fontSize: 12, fontWeight: 700, textAlign: 'center',
-    width: 76, color: '#e4dccb',
-  }}>
-    <input
-      type="radio"
-      checked={checked}
-      onChange={onChange}
-      aria-label={label}
-      style={{ margin: 0, accentColor: '#d95f4c' }}
-    />
-    <span aria-hidden="true" style={{
-      width: 44, height: 44, borderRadius: '50%', background: bg,
-      backgroundImage:
-        'repeating-linear-gradient(45deg, rgba(0,0,0,.14) 0 2px, transparent 2px 6px),' +
-        'repeating-linear-gradient(-45deg, rgba(0,0,0,.14) 0 2px, transparent 2px 6px)',
-      border: checked ? `3px solid ${ink}` : '3px solid rgba(236,228,211,.24)',
-      boxShadow: checked ? '0 0 0 3px #f5efe2, 0 4px 10px rgba(0,0,0,.45)' : 'none',
-      boxSizing: 'border-box',
-    }} />
-    {label}
-  </label>
-);
+}> = ({ label, bg, ink, textDot, compact = false, checked, onChange }) => {
+  const size = compact ? 32 : 44;
+  return (
+    <label
+      title={label}
+      style={{
+        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: compact ? 3 : 4,
+        cursor: 'pointer', fontSize: compact ? 10 : 12, fontWeight: 700, textAlign: 'center',
+        width: compact ? 'auto' : 76, color: checked ? '#f5efe2' : '#d6cebd',
+        lineHeight: compact ? 1.15 : 1.25,
+        padding: compact ? '4px 2px' : 0,
+        borderRadius: compact ? 8 : 0,
+        background: compact && checked ? 'rgba(217,95,76,.14)' : 'transparent',
+      }}
+    >
+      <input
+        type="radio"
+        checked={checked}
+        onChange={onChange}
+        aria-label={label}
+        style={{ margin: 0, accentColor: '#d95f4c', width: compact ? 13 : undefined, height: compact ? 13 : undefined }}
+      />
+      <span aria-hidden="true" style={{
+        position: 'relative',
+        width: size, height: size, borderRadius: '50%', background: bg,
+        backgroundImage:
+          'repeating-linear-gradient(45deg, rgba(0,0,0,.14) 0 2px, transparent 2px 6px),' +
+          'repeating-linear-gradient(-45deg, rgba(0,0,0,.14) 0 2px, transparent 2px 6px)',
+        border: checked ? `3px solid ${ink}` : '2px solid rgba(236,228,211,.24)',
+        boxShadow: checked ? '0 0 0 2px #f5efe2, 0 3px 8px rgba(0,0,0,.5)' : 'inset 0 -3px 6px rgba(0,0,0,.22)',
+        boxSizing: 'border-box',
+        flexShrink: 0,
+      }}>
+        {textDot && (
+          <span style={{
+            position: 'absolute', right: 2, bottom: 2,
+            width: compact ? 9 : 11, height: compact ? 9 : 11,
+            borderRadius: '50%', background: textDot,
+            border: '1.5px solid rgba(255,255,255,0.4)',
+            boxSizing: 'border-box',
+          }} />
+        )}
+      </span>
+      <span style={{ maxWidth: compact ? 64 : 76, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        {label}
+      </span>
+    </label>
+  );
+};
+
+const swatchGridStyle: React.CSSProperties = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fill, minmax(66px, 1fr))',
+  gap: 6,
+  maxHeight: 220,
+  overflowY: 'auto',
+  padding: '8px 6px',
+  borderRadius: 10,
+  background: 'rgba(17,21,29,0.68)',
+  border: '1px solid #2e3646',
+};
 
 const panelStyle: React.CSSProperties = {
   padding: 26, borderRadius: 16,

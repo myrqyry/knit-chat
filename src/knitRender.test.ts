@@ -3,17 +3,20 @@ import { legibleGauge, parseConfig, type StitchPattern } from './config';
 import { demoMessage } from './demo';
 import {
   DYE_LOT_STEPS,
+  EXPANDED_YARN_PALETTE,
   STITCH_REGISTRY,
   drawStitchPrimitive,
   getSpriteCacheStats,
   hexToRgb,
   layoutCard,
+  nearestYarnDye,
   quantizeColourworkRgb,
   quantizeDyeLot,
   renderKnit,
   resetSpriteCaches,
   snapCellColour,
   snapColourworkCell,
+  toneRgb,
   type KnitCard,
   type Rgb,
 } from './knitRender';
@@ -527,5 +530,35 @@ describe('emoteScale layout sizing', () => {
     } finally {
       env.restore();
     }
+  });
+});
+
+describe('expanded yarn colourwork quantization & directional toning', () => {
+  it('matches close emote shades to the expanded curated yarn palette while preserving vivid outliers', () => {
+    expect(EXPANDED_YARN_PALETTE.length).toBeGreaterThan(30);
+    const terracotta = hexToRgb('#b8563c');
+    const nearTerracotta: Rgb = [terracotta[0] + 5, terracotta[1] - 4, terracotta[2] + 3];
+    expect(nearestYarnDye(nearTerracotta)).toEqual(terracotta);
+
+    const cwMatched = snapColourworkCell(cell([[nearTerracotta, 20]]), bg, EXPANDED_YARN_PALETTE);
+    expect(cwMatched.isEmote).toBe(true);
+    expect(cwMatched.colour).toEqual(terracotta);
+
+    // Vivid neon outlier stays 5-bit quantized instead of collapsing to a muted dye.
+    const neonCyan: Rgb = [10, 250, 244];
+    expect(nearestYarnDye(neonCyan)).toBeNull();
+    const cwOutlier = snapColourworkCell(cell([[neonCyan, 20]]), bg, EXPANDED_YARN_PALETTE);
+    expect(cwOutlier.isEmote).toBe(true);
+    expect(cwOutlier.colour).toEqual(quantizeColourworkRgb(neonCyan));
+  });
+
+  it('applies cool-plum shadow tint and warm cream highlight lift via toneRgb', () => {
+    const mid: Rgb = [160, 160, 160];
+    const shadow = toneRgb(mid, -0.5);
+    expect(shadow[2]).toBeGreaterThan(shadow[1]); // cooler blue than green (plum tint)
+    expect(shadow[0]).toBeGreaterThan(shadow[1]); // warmer red than green (plum tint)
+    const highlight = toneRgb(mid, 0.5);
+    expect(highlight[0]).toBeGreaterThanOrEqual(highlight[1]);
+    expect(highlight[1]).toBeGreaterThanOrEqual(highlight[2]);
   });
 });
