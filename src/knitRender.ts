@@ -905,6 +905,55 @@ function readFlatPixelsSafe(
   }
 }
 
+/** Apply subtle stitched-relief thickness shading onto the cell grid:
+ *  - Base-fabric cells immediately below / right / bottom-right of a raised
+ *    foreground stitch (username, body text, or emote) receive a gentle
+ *    cool-plum shadow via toneRgb (quantized to keep sprite cache bounded).
+ *  - Exposed top-left edges of raised foreground stitches receive a delicate
+ *    warm highlight lift so embroidery/colourwork reads physically thick
+ *    without creating harsh halos or muddying open letter counters. */
+export function applyReliefShadows(
+  cells: Rgb[],
+  isForeground: Uint8Array,
+  cols: number,
+  rows: number,
+  bgRgb: Rgb,
+  startRow: number = 0,
+  endRow: number = rows,
+): number {
+  const shadowDrop = toneRgb(bgRgb, -0.14);
+  const shadowSide = toneRgb(bgRgb, -0.09);
+  const loRow = Math.max(0, startRow);
+  const hiRow = Math.min(rows, endRow);
+  let touched = 0;
+
+  for (let row = loRow; row < hiRow; row++) {
+    for (let col = 0; col < cols; col++) {
+      const idx = row * cols + col;
+      const fg = isForeground[idx] === 1;
+      const hasAbove = row > loRow && isForeground[(row - 1) * cols + col] === 1;
+      const hasLeft = col > 0 && isForeground[row * cols + (col - 1)] === 1;
+      const hasTopLeft = row > loRow && col > 0 && isForeground[(row - 1) * cols + (col - 1)] === 1;
+
+      if (!fg) {
+        // Base fabric cell: subtle drop shadow below/bottom-right of raised stitch.
+        if (hasAbove || hasTopLeft) {
+          cells[idx] = shadowDrop;
+          touched++;
+        } else if (hasLeft) {
+          cells[idx] = shadowSide;
+          touched++;
+        }
+      } else if (!hasAbove && !hasLeft) {
+        // Raised foreground stitch on an exposed top-left edge: gentle light lift.
+        cells[idx] = toneRgb(cells[idx], 0.08);
+        touched++;
+      }
+    }
+  }
+  return touched;
+}
+
 function cellGrid(
   flat: HTMLCanvasElement,
   card: KnitCard,
@@ -934,6 +983,7 @@ function cellGrid(
 
   const cells: Rgb[] = new Array(cols * rows);
   const isEmote = new Uint8Array(cols * rows);
+  const isForeground = new Uint8Array(cols * rows);
   for (let row = 0; row < rows; row++) {
     // Row-tone: whole rows knit slightly lighter/darker, quantized to
     // discrete dye lots so sprites cache cleanly with zero full clears.
@@ -963,6 +1013,7 @@ function cellGrid(
         if (cw.isEmote) {
           cells[index] = cw.colour;
           isEmote[index] = 1;
+          isForeground[index] = 1;
         } else {
           cells[index] = shade(bgRgb, dyeLot);
         }
@@ -971,9 +1022,11 @@ function cellGrid(
         const pureYarn = rgbEquals(base, bgRgb) || rgbEquals(base, inkRgb) || rgbEquals(base, accentRgb);
         if (pureYarn) {
           cells[index] = shade(base, dyeLot);
+          if (!rgbEquals(base, bgRgb)) isForeground[index] = 1;
         } else {
           cells[index] = quantizeColourworkRgb(base);
           isEmote[index] = 1;
+          isForeground[index] = 1;
         }
       }
     }
@@ -992,6 +1045,7 @@ function cellGrid(
         const stitchTone = 0.97 + hash01(index + 1) * 0.06;
         cells[index] = shade(su.accent, quantizeDyeLot(rowTone * stitchTone));
         isEmote[index] = 0;
+        isForeground[index] = 1;
       },
     );
   }
@@ -1009,10 +1063,13 @@ function cellGrid(
           const stitchTone = 0.97 + hash01(index + 1) * 0.06;
           cells[index] = shade(inkRgb, quantizeDyeLot(rowTone * stitchTone));
           isEmote[index] = 0;
+          isForeground[index] = 1;
         },
       );
     }
   }
+  const bandRows = card.gridMetrics ? Math.round(card.gridMetrics.bandH / stitchH) : 0;
+  applyReliefShadows(cells, isForeground, cols, rows, bgRgb, bandRows, rows - bandRows);
   const grid: CellGrid = {
     cols,
     rows,

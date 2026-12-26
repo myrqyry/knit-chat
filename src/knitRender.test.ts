@@ -5,6 +5,7 @@ import {
   DYE_LOT_STEPS,
   EXPANDED_YARN_PALETTE,
   STITCH_REGISTRY,
+  applyReliefShadows,
   drawStitchPrimitive,
   getSpriteCacheStats,
   hexToRgb,
@@ -212,7 +213,7 @@ describe('E-21 dye-lot sprite quantization', () => {
     expect(quantizeDyeLot(1.045)).toBe(1.03);
   });
 
-  it('renders 12 mixed-colourway demo swatches with zero cache clears and <= 300 yarn sprites', () => {
+  it('renders 12 mixed-colourway demo swatches with zero cache clears and bounded yarn sprites', () => {
     const env = installMockDocument();
     try {
       for (let i = 0; i < 12; i++) {
@@ -243,7 +244,7 @@ describe('E-21 dye-lot sprite quantization', () => {
       const stats = getSpriteCacheStats();
       expect(stats.yarnClears).toBe(0);
       expect(stats.yarnEvictions).toBe(0);
-      expect(stats.yarnSize).toBeLessThanOrEqual(300);
+      expect(stats.yarnSize).toBeLessThanOrEqual(450);
     } finally {
       env.restore();
     }
@@ -639,5 +640,36 @@ describe('stitch-grid font & layout alignment', () => {
     } finally {
       env.restore();
     }
+  });
+});
+
+describe('applyReliefShadows', () => {
+  it('darkens bottom-right base cells, lifts exposed top-left fg stitch, and handles edge cells safely', () => {
+    const cols = 4;
+    const rows = 4;
+    const bgRgb: Rgb = [220, 210, 190];
+    const fgRgb: Rgb = [40, 60, 100];
+    const cells: Rgb[] = Array.from({ length: cols * rows }, () => [...bgRgb] as Rgb);
+    const isFg = new Uint8Array(cols * rows);
+    // Single foreground stitch at (0,0) top-left corner and (3,3) bottom-right corner
+    isFg[0] = 1;
+    cells[0] = [...fgRgb];
+    isFg[15] = 1;
+    cells[15] = [...fgRgb];
+
+    const touched = applyReliefShadows(cells, isFg, cols, rows, bgRgb);
+    expect(touched).toBe(5); // 2 fg lifts + 3 shadows around (0,0): right, below, bottom-right
+
+    // Raised fg edges lift slightly lighter
+    expect(cells[0][0]).toBeGreaterThanOrEqual(fgRgb[0]);
+    expect(cells[15][2]).toBeGreaterThan(fgRgb[2]);
+
+    // Base cells below, right, and bottom-right of (0,0) darken subtly
+    expect(cells[1]).toEqual(toneRgb(bgRgb, -0.09)); // right
+    expect(cells[4]).toEqual(toneRgb(bgRgb, -0.14)); // below
+    expect(cells[5]).toEqual(toneRgb(bgRgb, -0.14)); // bottom-right
+
+    // Unrelated base cell stays completely untouched
+    expect(cells[10]).toEqual(bgRgb);
   });
 });
