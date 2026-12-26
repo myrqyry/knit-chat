@@ -479,3 +479,53 @@ describe('E-43 emote-fidelity colourwork mode', () => {
     }
   });
 });
+
+describe('emoteScale layout sizing', () => {
+  it('scales emote rects to whole integer pixels and expands card height', () => {
+    const env = installMockDocument();
+    try {
+      const msg = {
+        ...demoMessage(0),
+        fragments: [
+          { type: 'text' as const, text: 'hi ' },
+          {
+            type: 'emote' as const,
+            text: 'Wave',
+            emote: {
+              id: 'wave',
+              code: 'Wave',
+              name: 'Wave',
+              provider: 'twitch' as const,
+              url: httpsUrl('wave.png'),
+              animated: false,
+              zeroWidth: false,
+            },
+            overlays: [],
+            modifiers: [],
+          },
+        ],
+      };
+      const base = { fontSize: 20, gauge: 3, yarn: 'per-user' as const, bands: true, timestamps: false };
+      const small = layoutCard(msg, 360, { ...base, emoteScale: 0.5 });
+      const normal = layoutCard(msg, 360, { ...base, emoteScale: 1 });
+      const large = layoutCard(msg, 360, { ...base, emoteScale: 2 });
+
+      for (const card of [small, normal, large]) {
+        expect(card.emoteRects).toHaveLength(1);
+        const rect = card.emoteRects[0];
+        expect(Number.isInteger(rect.x)).toBe(true);
+        expect(Number.isInteger(rect.y)).toBe(true);
+        expect(Number.isInteger(rect.w)).toBe(true);
+        expect(Number.isInteger(rect.h)).toBe(true);
+        expect(Number.isInteger(card.height)).toBe(true);
+      }
+
+      expect(small.emoteRects[0].w).toBeLessThan(normal.emoteRects[0].w);
+      expect(large.emoteRects[0].w).toBeGreaterThan(normal.emoteRects[0].w);
+      expect(large.emoteRects[0].w).toBe(Math.round(20 * 1.19 * 2));
+      expect(large.height).toBeGreaterThan(normal.height);
+    } finally {
+      env.restore();
+    }
+  });
+});

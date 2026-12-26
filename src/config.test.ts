@@ -27,6 +27,7 @@ describe('parseConfig', () => {
     expect(config.yarn).toBe('per-user');
     expect(config.stitch).toBe('stockinette');
     expect(config.emoteSnap).toBe('colourwork');
+    expect(config.emoteScale).toBe(1);
     expect(config.backdrop).toBe('transparent');
     expect(config.needles).toBe(true);
     expect(config.bands).toBe(true);
@@ -58,6 +59,7 @@ describe('parseConfig', () => {
     expect(config.yarn).toBe('per-user');
     expect(config.stitch).toBe('stockinette');
     expect(config.emoteSnap).toBe('colourwork');
+    expect(config.emoteScale).toBe(1);
     expect(config.backdrop).toBe('transparent');
     expect(config.align).toBe('bottom');
     expect(config.motion).toBe('auto');
@@ -80,7 +82,15 @@ describe('CONFIG_SCHEMA, clampConfig & fieldBounds', () => {
       step: CONFIG_SCHEMA.gauge.step,
     });
     expect(fieldBounds('fontSize')).toEqual({ min: 13, max: 30, step: 1 });
+    expect(fieldBounds('emoteScale')).toEqual({ min: 0.5, max: 3, step: 0.25 });
     expect(fieldBounds('maxMessages')).toEqual({ min: 1, max: 40, step: 1 });
+  });
+
+  it('clamps emoteScale to schema bounds', () => {
+    expect(parseConfig('?emoteScale=0.1').emoteScale).toBe(0.5);
+    expect(parseConfig('?emoteScale=9').emoteScale).toBe(3);
+    expect(parseConfig('?emoteScale=1.5').emoteScale).toBe(1.5);
+    expect(clampConfig({ emoteScale: 2.25 }).emoteScale).toBe(2.25);
   });
 });
 
@@ -104,6 +114,7 @@ describe('overlayUrl', () => {
       yarn: 'green-cream' as const,
       stitch: 'seed' as const,
       emoteSnap: 'yarn' as const,
+      emoteScale: 1.5,
       backdrop: 'cream' as const,
       needles: false,
       bands: false,
@@ -114,6 +125,7 @@ describe('overlayUrl', () => {
     const url = overlayUrl(config, 'http://localhost:3100');
     expect(url).toContain('stitch=seed');
     expect(url).toContain('emoteSnap=yarn');
+    expect(url).toContain('emoteScale=1.5');
     expect(parseConfig(new URL(url).search)).toEqual(config);
   });
 });

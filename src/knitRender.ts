@@ -28,6 +28,7 @@ export interface CardOptions {
   yarn: YarnMode;
   bands: boolean;
   timestamps: boolean;
+  emoteScale?: number;
 }
 
 export interface EmoteRect {
@@ -112,8 +113,11 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
   const stitchW = Math.max(1, Math.round(options.gauge));
   const bodyFont = `700 ${Math.round(options.fontSize)}px ${FONT_STACK}`;
   const nameFont = `800 ${Math.round(options.fontSize) + 1}px ${FONT_STACK}`;
-  const lineH = Math.round(options.fontSize * 1.44);
-  const emoteSize = Math.round(options.fontSize * 1.19);
+  const baseLineH = Math.round(options.fontSize * 1.44);
+  const emoteScale = options.emoteScale ?? 1;
+  const emoteSize = Math.max(8, Math.round(options.fontSize * 1.19 * emoteScale));
+  const hasEmotes = message.fragments.some((fragment) => fragment.type === 'emote');
+  const lineH = hasEmotes ? Math.max(baseLineH, emoteSize + 4) : baseLineH;
   const scratch = document.createElement('canvas').getContext('2d')!;
   scratch.font = bodyFont;
   setLetterSpacing(scratch, '1px');
@@ -160,12 +164,14 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
     : undefined;
 
   const emoteRects: EmoteRect[] = [];
+  const emoteOffsetY = Math.floor((lineH - emoteSize) / 2);
+  const textOffsetY = Math.floor((lineH - baseLineH) / 2);
   lines.forEach((line, index) => {
     let x = PAD;
     const y = bandH + nameH + 2 + index * lineH;
     for (const token of line) {
       if (token.kind === 'emote' && token.url) {
-        emoteRects.push({ x, y: y - 2, w: emoteSize, h: emoteSize, url: token.url });
+        emoteRects.push({ x, y: y + emoteOffsetY, w: emoteSize, h: emoteSize, url: token.url });
       }
       x += token.width;
     }
@@ -225,13 +231,13 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
         if (token.kind === 'emote' && token.url) {
           const image = skipEmotes ? undefined : images.get(token.url);
           if (image?.complete && image.naturalWidth) {
-            ctx.drawImage(image, x, y - 2, emoteSize, emoteSize);
-            activeEmoteRects.push({ x, y: y - 2, w: emoteSize, h: emoteSize, url: token.url });
+            ctx.drawImage(image, x, y + emoteOffsetY, emoteSize, emoteSize);
+            activeEmoteRects.push({ x, y: y + emoteOffsetY, w: emoteSize, h: emoteSize, url: token.url });
           } else {
-            ctx.fillText(token.text, x, y);
+            ctx.fillText(token.text, x, y + textOffsetY);
           }
         } else {
-          ctx.fillText(token.text, x, y);
+          ctx.fillText(token.text, x, y + textOffsetY);
         }
         x += token.width;
       }

@@ -26,6 +26,8 @@ export interface KnitConfig {
   stitch: StitchPattern;
   /** Emote colourwork sampling: true colourwork inside emote rects, or yarn-snapped. */
   emoteSnap: EmoteSnapMode;
+  /** Emote size multiplier relative to default inline emote size. */
+  emoteScale: number;
   backdrop: Backdrop;
   /** Needles, trailing yarn and yarn ball at the leading stitch. */
   needles: boolean;
@@ -132,6 +134,10 @@ export const CONFIG_SCHEMA: ConfigSchema = {
     param: 'emoteSnap', kind: 'enum',
     values: ['colourwork', 'yarn'] as const,
     default: 'colourwork', group: 'style',
+  },
+  emoteScale: {
+    param: 'emoteScale', kind: 'num', min: 0.5, max: 3, step: 0.25,
+    default: 1, group: 'style',
   },
   backdrop: {
     param: 'bg', kind: 'enum',

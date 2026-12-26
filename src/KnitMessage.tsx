@@ -172,11 +172,11 @@ export const KnitMessage: React.FC<Props> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const {
     fontSize, gauge, yarn, bands, timestamps, needles,
-    knitMs, unravelMs, stitch, emoteSnap, demo,
+    knitMs, unravelMs, stitch, emoteSnap, emoteScale, demo,
   } = config;
   const card = useMemo<KnitCard>(
-    () => layoutCard(message, width, { fontSize, gauge, yarn, bands, timestamps }),
-    [message, width, fontSize, gauge, yarn, bands, timestamps],
+    () => layoutCard(message, width, { fontSize, gauge, yarn, bands, timestamps, emoteScale }),
+    [message, width, fontSize, gauge, yarn, bands, timestamps, emoteScale],
   );
   const bornRef = useRef(performance.now());
   const unravelAtRef = useRef(unravelAt);

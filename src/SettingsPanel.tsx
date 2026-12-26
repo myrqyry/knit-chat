@@ -156,6 +156,9 @@ export const SettingsPanel: React.FC<Props> = ({ config, onChange }) => {
       <Slider label="Text size" value={config.fontSize} {...fieldBounds('fontSize')}
         format={(v) => `${v}px`}
         onChange={(fontSize) => onChange({ fontSize, gauge: legibleGauge(fontSize, config.gauge) })} />
+      <Slider label="Emote size multiplier" value={config.emoteScale} {...fieldBounds('emoteScale')}
+        format={(v) => `${Number(v.toFixed(2))}x`}
+        onChange={(emoteScale) => onChange({ emoteScale })} />
       <Slider label="Panel width" value={config.width} {...fieldBounds('width')}
         format={(v) => `${v}px`}
         onChange={(width) => onChange({ width })} />
