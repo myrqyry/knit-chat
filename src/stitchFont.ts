@@ -4,6 +4,13 @@ export const STITCH_FONT_HEIGHT = 7;
 export const STITCH_FONT_WIDTH = 5;
 export const STITCH_FONT_GAP = 1;
 
+/** Grid-native 5x9 stitch body font: rows 0..6 match cap-height/x-height
+ * (baseline at row 6), rows 7..8 hold clean descenders (g, j, p, q, y, ',', ';'). */
+export const STITCH_BODY_HEIGHT = 9;
+export const STITCH_BODY_BASELINE = 6;
+
+const EMPTY_ROW = '.....';
+
 export const STITCH_FONT_5X7: Record<string, readonly string[]> = {
   A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
   B: ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'],
@@ -51,6 +58,70 @@ export const STITCH_FONT_5X7: Record<string, readonly string[]> = {
   ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....'],
 };
 
+const LOWER_AND_PUNCT_5X9: Record<string, readonly string[]> = {
+  // Lowercase ASCII (x-height rows 2..6, ascenders row 0, descenders rows 7..8)
+  a: ['.....', '.....', '.###.', '....#', '.####', '#...#', '.####', '.....', '.....'],
+  b: ['#....', '#....', '####.', '#...#', '#...#', '#...#', '####.', '.....', '.....'],
+  c: ['.....', '.....', '.####', '#....', '#....', '#....', '.####', '.....', '.....'],
+  d: ['....#', '....#', '.####', '#...#', '#...#', '#...#', '.####', '.....', '.....'],
+  e: ['.....', '.....', '.###.', '#...#', '#####', '#....', '.####', '.....', '.....'],
+  f: ['..##.', '.#...', '####.', '.#...', '.#...', '.#...', '.#...', '.....', '.....'],
+  g: ['.....', '.....', '.####', '#...#', '#...#', '.####', '....#', '#...#', '.###.'],
+  h: ['#....', '#....', '####.', '#...#', '#...#', '#...#', '#...#', '.....', '.....'],
+  i: ['..#..', '.....', '.##..', '..#..', '..#..', '..#..', '.###.', '.....', '.....'],
+  j: ['...#.', '.....', '..##.', '...#.', '...#.', '...#.', '...#.', '#..#.', '.##..'],
+  k: ['#....', '#....', '#..#.', '#.#..', '##...', '#.#..', '#..#.', '.....', '.....'],
+  l: ['.##..', '..#..', '..#..', '..#..', '..#..', '..#..', '.###.', '.....', '.....'],
+  m: ['.....', '.....', '##.#.', '#.#.#', '#.#.#', '#...#', '#...#', '.....', '.....'],
+  n: ['.....', '.....', '####.', '#...#', '#...#', '#...#', '#...#', '.....', '.....'],
+  o: ['.....', '.....', '.###.', '#...#', '#...#', '#...#', '.###.', '.....', '.....'],
+  p: ['.....', '.....', '####.', '#...#', '#...#', '#...#', '####.', '#....', '#....'],
+  q: ['.....', '.....', '.####', '#...#', '#...#', '#...#', '.####', '....#', '....#'],
+  r: ['.....', '.....', '#.##.', '##..#', '#....', '#....', '#....', '.....', '.....'],
+  s: ['.....', '.....', '.####', '#....', '.###.', '....#', '####.', '.....', '.....'],
+  t: ['.#...', '.#...', '####.', '.#...', '.#...', '.#..#', '..##.', '.....', '.....'],
+  u: ['.....', '.....', '#...#', '#...#', '#...#', '#...#', '.####', '.....', '.....'],
+  v: ['.....', '.....', '#...#', '#...#', '#...#', '.#.#.', '..#..', '.....', '.....'],
+  w: ['.....', '.....', '#...#', '#...#', '#.#.#', '#.#.#', '.#.#.', '.....', '.....'],
+  x: ['.....', '.....', '#...#', '.#.#.', '..#..', '.#.#.', '#...#', '.....', '.....'],
+  y: ['.....', '.....', '#...#', '#...#', '#...#', '.####', '....#', '#...#', '.###.'],
+  z: ['.....', '.....', '#####', '...#.', '..#..', '.#...', '#####', '.....', '.....'],
+  // Additional printable ASCII punctuation
+  ',': ['.....', '.....', '.....', '.....', '.....', '..#..', '..#..', '.#...', '.....'],
+  ';': ['.....', '.....', '..#..', '.....', '..#..', '..#..', '.#...', '.....', '.....'],
+  '"': ['.#.#.', '.#.#.', '.....', '.....', '.....', '.....', '.....', '.....', '.....'],
+  '/': ['....#', '....#', '...#.', '..#..', '.#...', '#....', '#....', '.....', '.....'],
+  '\\': ['#....', '#....', '.#...', '..#..', '...#.', '....#', '....#', '.....', '.....'],
+  '(': ['...#.', '..#..', '.#...', '.#...', '.#...', '..#..', '...#.', '.....', '.....'],
+  ')': ['.#...', '..#..', '...#.', '...#.', '...#.', '..#..', '.#...', '.....', '.....'],
+  '[': ['.###.', '.#...', '.#...', '.#...', '.#...', '.#...', '.###.', '.....', '.....'],
+  ']': ['.###.', '...#.', '...#.', '...#.', '...#.', '...#.', '.###.', '.....', '.....'],
+  '{': ['..##.', '.#...', '.#...', '#....', '.#...', '.#...', '..##.', '.....', '.....'],
+  '}': ['.##..', '...#.', '...#.', '....#', '...#.', '...#.', '.##..', '.....', '.....'],
+  '+': ['.....', '..#..', '..#..', '#####', '..#..', '..#..', '.....', '.....', '.....'],
+  '=': ['.....', '.....', '#####', '.....', '#####', '.....', '.....', '.....', '.....'],
+  '*': ['.....', '#.#.#', '.###.', '#####', '.###.', '#.#.#', '.....', '.....', '.....'],
+  '#': ['.#.#.', '#####', '.#.#.', '.#.#.', '#####', '.#.#.', '.....', '.....', '.....'],
+  '@': ['.###.', '#...#', '#.###', '#.#.#', '#.###', '#....', '.###.', '.....', '.....'],
+  '$': ['..#..', '.####', '#.#..', '.###.', '..#.#', '####.', '..#..', '.....', '.....'],
+  '%': ['##..#', '##.#.', '..#..', '.#...', '.#.##', '#..##', '.....', '.....', '.....'],
+  '&': ['.##..', '#..#.', '#.#..', '.#...', '#.#.#', '#..#.', '.##.#', '.....', '.....'],
+  '<': ['...#.', '..#..', '.#...', '#....', '.#...', '..#..', '...#.', '.....', '.....'],
+  '>': ['.#...', '..#..', '...#.', '....#', '...#.', '..#..', '.#...', '.....', '.....'],
+  '~': ['.....', '.....', '.#.#.', '#.#.#', '.....', '.....', '.....', '.....', '.....'],
+  '^': ['..#..', '.#.#.', '#...#', '.....', '.....', '.....', '.....', '.....', '.....'],
+  '`': ['.#...', '..#..', '.....', '.....', '.....', '.....', '.....', '.....', '.....'],
+  '|': ['..#..', '..#..', '..#..', '..#..', '..#..', '..#..', '..#..', '.....', '.....'],
+};
+
+/** Full 5x9 stitch body font covering uppercase, lowercase, digits, and ASCII punctuation. */
+export const STITCH_BODY_FONT_5X9: Record<string, readonly string[]> = {
+  ...Object.fromEntries(
+    Object.entries(STITCH_FONT_5X7).map(([ch, rows]) => [ch, [...rows, EMPTY_ROW, EMPTY_ROW]]),
+  ),
+  ...LOWER_AND_PUNCT_5X9,
+};
+
 /** Returns true when every character in the uppercased string exists in STITCH_FONT_5X7. */
 export function isStitchFontSupported(text: string): boolean {
   if (!text.length) return false;
@@ -61,10 +132,24 @@ export function isStitchFontSupported(text: string): boolean {
   return true;
 }
 
+/** Returns true when every character exists in the 5x9 body stitch font. */
+export function isStitchBodyFontSupported(text: string): boolean {
+  if (!text.length) return false;
+  for (let i = 0; i < text.length; i++) {
+    if (!(text[i] in STITCH_BODY_FONT_5X9)) return false;
+  }
+  return true;
+}
+
 /** Width in stitch columns needed to render `text` in the 5x7 stitch font. */
 export function measureStitchTextCols(text: string): number {
   if (!text.length) return 0;
   return text.length * (STITCH_FONT_WIDTH + STITCH_FONT_GAP) - STITCH_FONT_GAP;
+}
+
+/** Width in stitch columns needed to render `text` in the 5x9 body stitch font. */
+export function measureStitchBodyCols(text: string): number {
+  return measureStitchTextCols(text);
 }
 
 /**
@@ -89,6 +174,38 @@ export function stampStitchText(
     const glyph = STITCH_FONT_5X7[upper[ci]];
     const glyphCol = startCol + ci * (STITCH_FONT_WIDTH + STITCH_FONT_GAP);
     for (let r = 0; r < STITCH_FONT_HEIGHT; r++) {
+      const line = glyph[r];
+      for (let c = 0; c < STITCH_FONT_WIDTH; c++) {
+        if (line[c] === '#') {
+          setCell(startRow + r, glyphCol + c);
+        }
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Stamps `text` onto a stitch grid using the 5x9 body bitmap font (with descenders).
+ * Returns true if stamped; false if unsupported or out of bounds.
+ */
+export function stampStitchBodyText(
+  text: string,
+  startCol: number,
+  startRow: number,
+  cols: number,
+  rows: number,
+  setCell: (row: number, col: number) => void,
+): boolean {
+  if (!isStitchBodyFontSupported(text)) return false;
+  if (startRow < 0 || startRow + STITCH_BODY_HEIGHT > rows) return false;
+  const neededCols = measureStitchBodyCols(text);
+  if (startCol < 0 || startCol + neededCols > cols) return false;
+
+  for (let ci = 0; ci < text.length; ci++) {
+    const glyph = STITCH_BODY_FONT_5X9[text[ci]];
+    const glyphCol = startCol + ci * (STITCH_FONT_WIDTH + STITCH_FONT_GAP);
+    for (let r = 0; r < STITCH_BODY_HEIGHT; r++) {
       const line = glyph[r];
       for (let c = 0; c < STITCH_FONT_WIDTH; c++) {
         if (line[c] === '#') {

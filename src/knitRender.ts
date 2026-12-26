@@ -1,9 +1,15 @@
 import type { ChatMessage } from '@myrqyry/chatbus';
 import type { EmoteSnapMode, StitchPattern, YarnMode } from './config';
 import {
+  STITCH_BODY_HEIGHT,
+  STITCH_FONT_GAP,
   STITCH_FONT_HEIGHT,
+  STITCH_FONT_WIDTH,
+  isStitchBodyFontSupported,
   isStitchFontSupported,
+  measureStitchBodyCols,
   measureStitchTextCols,
+  stampStitchBodyText,
   stampStitchText,
 } from './stitchFont';
 import { YARN_DYE_HEXES, colourwayFor, isPatternedBand, type Colourway } from './yarn';
@@ -58,6 +64,23 @@ export interface StitchUsernameMeta {
   accent: Rgb;
 }
 
+export interface StitchBodyRun {
+  text: string;
+  startCol: number;
+  startRow: number;
+}
+
+export interface CardGridMetrics {
+  stitchW: number;
+  stitchH: number;
+  padX: number;
+  bandH: number;
+  nameH: number;
+  lineH: number;
+  bodyY0: number;
+  usedStitchBody: boolean;
+}
+
 export interface KnitCard {
   width: number;
   height: number;
@@ -76,18 +99,22 @@ export interface KnitCard {
   activeEmoteRects: EmoteRect[];
   /** Grid-native 5x7 stitch username metadata when supported & room fits. */
   stitchUsername?: StitchUsernameMeta;
+  /** Grid-native 5x9 stitch body text runs stamped 1:1 into cellGrid. */
+  stitchBodyRuns?: StitchBodyRun[];
+  /** Exact stitch-aligned layout metrics for testing & overlay positioning. */
+  gridMetrics?: CardGridMetrics;
 }
 
 function tokenize(
   message: ChatMessage,
   measure: (text: string) => number,
-  emoteSize: number,
+  emoteAdvanceW: number,
   innerWidth: number,
 ): Token[] {
   const tokens: Token[] = [];
   for (const fragment of message.fragments) {
     if (fragment.type === 'emote') {
-      tokens.push({ kind: 'emote', text: fragment.text, url: fragment.emote.url, width: emoteSize + 4 });
+      tokens.push({ kind: 'emote', text: fragment.text, url: fragment.emote.url, width: emoteAdvanceW });
     } else {
       for (const word of fragment.text.split(/(\s+)/)) {
         if (!word) continue;
@@ -111,18 +138,44 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
   const colourway = colourwayFor(message.user.username, options.yarn);
   const patterned = options.bands && isPatternedBand(message.user.roles);
   const stitchW = Math.max(1, Math.round(options.gauge));
+  const stitchH = stitchHeightFor(stitchW);
   const bodyFont = `700 ${Math.round(options.fontSize)}px ${FONT_STACK}`;
   const nameFont = `800 ${Math.round(options.fontSize) + 1}px ${FONT_STACK}`;
-  const baseLineH = Math.round(options.fontSize * 1.44);
+
+  // Snap every horizontal & vertical band, padding, line height, and emote
+  // box to exact integer multiples of stitchW / stitchH so glyphs and emotes
+  // never straddle half-stitch boundaries.
+  const padCols = Math.max(1, Math.round(PAD / stitchW));
+  const padX = padCols * stitchW;
+  const totalCols = Math.ceil(width / stitchW);
+  const innerCols = Math.max(STITCH_FONT_WIDTH, totalCols - padCols * 2);
+  const inner = Math.max(20, innerCols * stitchW);
+
   const emoteScale = options.emoteScale ?? 1;
-  const emoteSize = Math.max(8, Math.round(options.fontSize * 1.19 * emoteScale));
+  const rawEmoteSize = Math.max(8, Math.round(options.fontSize * 1.19 * emoteScale));
+  const emoteWCols = Math.max(4, Math.round(rawEmoteSize / stitchW));
+  const emoteHRows = Math.max(4, Math.round(rawEmoteSize / stitchH));
+  const emoteW = emoteWCols * stitchW;
+  const emoteH = emoteHRows * stitchH;
+  const emoteGapCols = 1;
+  const emoteAdvanceW = (emoteWCols + emoteGapCols) * stitchW;
   const hasEmotes = message.fragments.some((fragment) => fragment.type === 'emote');
-  const lineH = hasEmotes ? Math.max(baseLineH, emoteSize + 4) : baseLineH;
+
+  const cellStep = STITCH_FONT_WIDTH + STITCH_FONT_GAP;
+  const allTextSupported = message.fragments.every(
+    (fragment) => fragment.type !== 'text' || fragment.text.length === 0 || isStitchBodyFontSupported(fragment.text),
+  );
+  const useStitchBody = allTextSupported && innerCols >= STITCH_FONT_WIDTH + 1;
+
   const scratch = document.createElement('canvas').getContext('2d')!;
   scratch.font = bodyFont;
   setLetterSpacing(scratch, '1px');
-  const inner = Math.max(20, width - PAD * 2);
-  const tokens = tokenize(message, (text) => scratch.measureText(text).width, emoteSize, inner);
+  const measureToken = (text: string) =>
+    useStitchBody
+      ? text.length * cellStep * stitchW
+      : scratch.measureText(text).width;
+
+  const tokens = tokenize(message, measureToken, emoteAdvanceW, inner);
   const lines: Token[][] = [[]];
   let lineWidth = 0;
   for (const token of tokens) {
@@ -134,21 +187,32 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
     lines[lines.length - 1].push(token);
     lineWidth += token.width;
   }
-  const bandH = patterned ? 12 : 6;
-  const nameH = Math.round(options.fontSize * 1.36);
-  const height = bandH * 2 + nameH + lines.length * lineH + PAD;
+
+  const bandRows = patterned ? Math.max(3, Math.round(12 / stitchH)) : Math.max(2, Math.round(6 / stitchH));
+  const bandH = bandRows * stitchH;
+  const nameRows = Math.max(STITCH_FONT_HEIGHT + 2, Math.ceil((options.fontSize * 1.36) / stitchH));
+  const nameH = nameRows * stitchH;
+
+  const bodyTextRows = useStitchBody
+    ? STITCH_BODY_HEIGHT
+    : Math.max(STITCH_FONT_HEIGHT, Math.round(options.fontSize / stitchH));
+  const baseLineRows = Math.max(bodyTextRows + 2, Math.ceil((options.fontSize * 1.44) / stitchH));
+  const lineRows = hasEmotes ? Math.max(baseLineRows, emoteHRows + 1) : baseLineRows;
+  const lineH = lineRows * stitchH;
+  const bodyStartRow = bandRows + nameRows + 1;
+  const bodyY0 = bodyStartRow * stitchH;
+  const bottomPadRows = Math.max(2, Math.round(PAD / stitchH));
+  const height = (bodyStartRow + lines.length * lineRows + bottomPadRows) * stitchH;
+
   const name = message.user.displayName || message.user.username;
   const upperName = name.toUpperCase();
   const time = options.timestamps
     ? new Date(message.timestamp).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
     : '';
-  const stitchH = stitchHeightFor(stitchW);
-  const totalCols = Math.ceil(width / stitchW);
-  const startCol = Math.max(1, Math.round(PAD / stitchW));
-  const startRow = Math.max(1, Math.ceil((bandH + 2) / stitchH));
-  const availableRows = Math.floor((bandH + nameH) / stitchH) - startRow;
+  const nameStartRow = Math.max(bandRows + 1, bandRows + Math.floor((nameRows - STITCH_FONT_HEIGHT) / 2));
+  const availableRows = Math.max(0, bandRows + nameRows - Math.max(1, Math.ceil((bandH + 2) / stitchH)));
   const timeCols = time ? Math.ceil((time.length * options.fontSize * 0.65) / stitchW) + 2 : 0;
-  const maxNameCols = Math.max(0, totalCols - startCol - Math.round(PAD / stitchW) - timeCols);
+  const maxNameCols = Math.max(0, totalCols - padCols * 2 - timeCols);
   const canUseStitchFont =
     isStitchFontSupported(upperName) &&
     availableRows >= STITCH_FONT_HEIGHT &&
@@ -156,24 +220,44 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
   const stitchUsername: StitchUsernameMeta | undefined = canUseStitchFont
     ? {
         text: upperName,
-        startCol,
-        startRow: startRow + Math.floor((availableRows - STITCH_FONT_HEIGHT) / 2),
+        startCol: padCols,
+        startRow: nameStartRow,
         availableRows,
         accent: hexToRgb(colourway.accent),
       }
     : undefined;
 
   const emoteRects: EmoteRect[] = [];
-  const emoteOffsetY = Math.floor((lineH - emoteSize) / 2);
-  const textOffsetY = Math.floor((lineH - baseLineH) / 2);
+  const stitchBodyRuns: StitchBodyRun[] = [];
+  const textRowOffset = Math.floor((lineRows - bodyTextRows) / 2);
+  const emoteRowOffset = Math.floor((lineRows - emoteHRows) / 2);
+
   lines.forEach((line, index) => {
-    let x = PAD;
-    const y = bandH + nameH + 2 + index * lineH;
+    const lineStartRow = bodyStartRow + index * lineRows;
+    let col = padCols;
+    let x = padX;
     for (const token of line) {
       if (token.kind === 'emote' && token.url) {
-        emoteRects.push({ x, y: y + emoteOffsetY, w: emoteSize, h: emoteSize, url: token.url });
+        const ey = (lineStartRow + emoteRowOffset) * stitchH;
+        const ex = useStitchBody ? col * stitchW : Math.round(x / stitchW) * stitchW;
+        emoteRects.push({ x: ex, y: ey, w: emoteW, h: emoteH, url: token.url });
+        col += emoteWCols + emoteGapCols;
+        x += emoteAdvanceW;
+      } else if (useStitchBody) {
+        const trimmedCols = measureStitchBodyCols(token.text);
+        if (token.text.trim().length > 0 && col + trimmedCols <= totalCols) {
+          stitchBodyRuns.push({
+            text: token.text,
+            startCol: col,
+            startRow: lineStartRow + textRowOffset,
+          });
+        }
+        col += token.text.length * cellStep;
+        x += token.text.length * cellStep * stitchW;
+      } else {
+        x += token.width;
+        col = Math.round(x / stitchW);
       }
-      x += token.width;
     }
   });
   const activeEmoteRects: EmoteRect[] = [];
@@ -205,41 +289,53 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
       }
     }
     // Username: grid-native 5x7 stitch font when ASCII & >=7 rows fit;
-    // otherwise heavier, letterspaced, accent yarn raster fallback.
+    // otherwise heavier, letterspaced, accent yarn raster fallback snapped to grid.
     ctx.textBaseline = 'top';
     if (!stitchUsername) {
       ctx.fillStyle = colourway.accent;
       ctx.font = nameFont;
       setLetterSpacing(ctx, '1px');
-      ctx.fillText(upperName, PAD, bandH + 4);
+      ctx.fillText(upperName, padX, nameStartRow * stitchH);
     }
     if (time) {
       ctx.fillStyle = colourway.ink;
       ctx.font = `700 ${Math.max(11, Math.round(options.fontSize) - 4)}px ${FONT_STACK}`;
       setLetterSpacing(ctx, '0px');
       ctx.textAlign = 'right';
-      ctx.fillText(time, width - PAD, bandH + 7);
+      ctx.fillText(time, (totalCols - padCols) * stitchW, nameStartRow * stitchH);
       ctx.textAlign = 'left';
     }
     ctx.fillStyle = colourway.ink;
     ctx.font = bodyFont;
     setLetterSpacing(ctx, '1px');
     lines.forEach((line, index) => {
-      let x = PAD;
-      const y = bandH + nameH + 2 + index * lineH;
+      const lineStartRow = bodyStartRow + index * lineRows;
+      const textY = (lineStartRow + textRowOffset) * stitchH;
+      const emoteY = (lineStartRow + emoteRowOffset) * stitchH;
+      let col = padCols;
+      let x = padX;
       for (const token of line) {
         if (token.kind === 'emote' && token.url) {
+          const ex = useStitchBody ? col * stitchW : Math.round(x / stitchW) * stitchW;
           const image = skipEmotes ? undefined : images.get(token.url);
           if (image?.complete && image.naturalWidth) {
-            ctx.drawImage(image, x, y + emoteOffsetY, emoteSize, emoteSize);
-            activeEmoteRects.push({ x, y: y + emoteOffsetY, w: emoteSize, h: emoteSize, url: token.url });
+            ctx.drawImage(image, ex, emoteY, emoteW, emoteH);
+            activeEmoteRects.push({ x: ex, y: emoteY, w: emoteW, h: emoteH, url: token.url });
           } else {
-            ctx.fillText(token.text, x, y + textOffsetY);
+            ctx.fillText(token.text, ex, textY);
           }
+          col += emoteWCols + emoteGapCols;
+          x += emoteAdvanceW;
+        } else if (useStitchBody) {
+          // Grid-native ASCII body runs are stamped directly 1:1 into cellGrid
+          // so we skip raster fillText here to avoid soft double-edges.
+          col += token.text.length * cellStep;
+          x += token.text.length * cellStep * stitchW;
         } else {
-          ctx.fillText(token.text, x, y + textOffsetY);
+          ctx.fillText(token.text, x, textY);
+          x += token.width;
+          col = Math.round(x / stitchW);
         }
-        x += token.width;
       }
     });
     setLetterSpacing(ctx, '0px');
@@ -255,6 +351,17 @@ export function layoutCard(message: ChatMessage, width: number, options: CardOpt
     emoteRects,
     activeEmoteRects,
     stitchUsername,
+    stitchBodyRuns: useStitchBody ? stitchBodyRuns : undefined,
+    gridMetrics: {
+      stitchW,
+      stitchH,
+      padX,
+      bandH,
+      nameH,
+      lineH,
+      bodyY0,
+      usedStitchBody: useStitchBody,
+    },
   };
 }
 
@@ -887,6 +994,24 @@ function cellGrid(
         isEmote[index] = 0;
       },
     );
+  }
+  if (card.stitchBodyRuns) {
+    for (const run of card.stitchBodyRuns) {
+      stampStitchBodyText(
+        run.text,
+        run.startCol,
+        run.startRow,
+        cols,
+        rows,
+        (row, col) => {
+          const index = row * cols + col;
+          const rowTone = 0.985 + hash01(row * 131 + 7) * 0.03;
+          const stitchTone = 0.97 + hash01(index + 1) * 0.06;
+          cells[index] = shade(inkRgb, quantizeDyeLot(rowTone * stitchTone));
+          isEmote[index] = 0;
+        },
+      );
+    }
   }
   const grid: CellGrid = {
     cols,

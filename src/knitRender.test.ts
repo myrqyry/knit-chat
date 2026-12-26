@@ -562,3 +562,82 @@ describe('expanded yarn colourwork quantization & directional toning', () => {
     expect(highlight[1]).toBeGreaterThanOrEqual(highlight[2]);
   });
 });
+
+describe('stitch-grid font & layout alignment', () => {
+  it('snaps card metrics and emote boxes to exact integer multiples of stitchW/stitchH', () => {
+    const env = installMockDocument();
+    try {
+      const msg = {
+        ...demoMessage(0),
+        fragments: [
+          { type: 'text' as const, text: 'gently knit ' },
+          {
+            type: 'emote' as const,
+            text: 'Wave',
+            emote: {
+              id: 'wave',
+              code: 'Wave',
+              name: 'Wave',
+              provider: 'twitch' as const,
+              url: httpsUrl('wave.png'),
+              animated: false,
+              zeroWidth: false,
+            },
+            overlays: [],
+            modifiers: [],
+          },
+          { type: 'text' as const, text: ' ok!' },
+        ],
+      };
+      for (const gauge of [2, 3, 4]) {
+        const card = layoutCard(msg, 420, {
+          fontSize: 20,
+          gauge,
+          yarn: 'cream-navy',
+          bands: true,
+          timestamps: false,
+        });
+        const m = card.gridMetrics!;
+        expect(m.usedStitchBody).toBe(true);
+        expect(card.stitchBodyRuns?.length).toBeGreaterThan(0);
+        expect(m.padX % m.stitchW).toBe(0);
+        expect(m.bandH % m.stitchH).toBe(0);
+        expect(m.nameH % m.stitchH).toBe(0);
+        expect(m.lineH % m.stitchH).toBe(0);
+        expect(m.bodyY0 % m.stitchH).toBe(0);
+        expect(card.height % m.stitchH).toBe(0);
+
+        const rect = card.emoteRects[0];
+        expect(rect.x % m.stitchW).toBe(0);
+        expect(rect.y % m.stitchH).toBe(0);
+        expect(rect.w % m.stitchW).toBe(0);
+        expect(rect.h % m.stitchH).toBe(0);
+      }
+    } finally {
+      env.restore();
+    }
+  });
+
+  it('falls back cleanly to grid-snapped raster text for Unicode and emoji', () => {
+    const env = installMockDocument();
+    try {
+      const unicodeMsg = {
+        ...demoMessage(0),
+        fragments: [{ type: 'text' as const, text: 'café yarn 🧶' }],
+      };
+      const card = layoutCard(unicodeMsg, 360, {
+        fontSize: 20,
+        gauge: 3,
+        yarn: 'cream-navy',
+        bands: true,
+        timestamps: false,
+      });
+      expect(card.gridMetrics!.usedStitchBody).toBe(false);
+      expect(card.stitchBodyRuns).toBeUndefined();
+      expect(card.gridMetrics!.bodyY0 % card.gridMetrics!.stitchH).toBe(0);
+      expect(card.height % card.gridMetrics!.stitchH).toBe(0);
+    } finally {
+      env.restore();
+    }
+  });
+});

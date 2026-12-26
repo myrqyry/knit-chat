@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { boustrophedonCoord, toneRgb } from './knitRender';
 import {
+  STITCH_BODY_FONT_5X9,
+  STITCH_BODY_HEIGHT,
+  STITCH_FONT_WIDTH,
+  isStitchBodyFontSupported,
   isStitchFontSupported,
   measureStitchTextCols,
+  stampStitchBodyText,
   stampStitchText,
 } from './stitchFont';
 
@@ -35,6 +40,32 @@ describe('5x7 stitch font', () => {
 
     // Rejects Unicode fallback
     expect(stampStitchText('🧶', 0, 0, 20, 10, () => {})).toBe(false);
+  });
+});
+
+describe('5x9 stitch body font', () => {
+  it('supports printable ASCII uppercase, lowercase, digits, and punctuation while rejecting Unicode/emoji', () => {
+    expect(isStitchBodyFontSupported("Hello, world! 0123456789 (test) [ok] $5 #1 @hi; 'q'")).toBe(true);
+    expect(isStitchBodyFontSupported('')).toBe(false);
+    expect(isStitchBodyFontSupported('café')).toBe(false);
+    expect(isStitchBodyFontSupported('knit 🧶')).toBe(false);
+    expect(isStitchBodyFontSupported('こんにちは')).toBe(false);
+  });
+
+  it('defines every glyph as an exact 9x5 matrix and stamps descenders into rows 7..8', () => {
+    for (const [, rows] of Object.entries(STITCH_BODY_FONT_5X9)) {
+      expect(rows).toHaveLength(STITCH_BODY_HEIGHT);
+      for (const row of rows) {
+        expect(row).toHaveLength(STITCH_FONT_WIDTH);
+      }
+    }
+    for (const ch of ['g', 'j', 'p', 'q', 'y']) {
+      const cells: Array<[number, number]> = [];
+      expect(stampStitchBodyText(ch, 1, 2, 10, 12, (r, c) => cells.push([r, c]))).toBe(true);
+      expect(cells.some(([r]) => r >= 9)).toBe(true); // rows 2+7=9, 2+8=10
+    }
+    // Rejects when fewer than 9 rows fit
+    expect(stampStitchBodyText('g', 0, 0, 10, 8, () => {})).toBe(false);
   });
 });
 
