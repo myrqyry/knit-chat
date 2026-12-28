@@ -22,7 +22,7 @@ directly; refresh it from the upstream checkout like sketchy-chat does.
 - Config is URL params (`src/config.ts`, only non-defaults serialized);
   the pattern-book panel (`src/SettingsPanel.tsx`) edits it live and the
   setup view persists it to localStorage — stored settings must never
-  override an OBS overlay URL. Patterns () are style-only
+  override an OBS overlay URL. Patterns are style-only
 bundles (no platform/channel/demo/panel) — built-ins plus user patterns in
 versioned localStorage with JSON export/import, sketchy-chat PresetManager
 style. Demo mode is synthetic (`src/demo.ts`),

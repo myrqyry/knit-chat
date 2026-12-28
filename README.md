@@ -8,6 +8,11 @@ chatter gets a stable yarn colourway, mods/subs get fair-isle patterned
 bands, emotes are colourwork in the row, and expired messages don't fade —
 they unravel, trailing yarn and all.
 
+There are 30 curated yarn colourways, four stitch patterns and two emote
+colour modes. The renderer aligns supported body and username glyphs to the
+stitch grid, uses a raster fallback for unsupported characters, and adds
+subtle foreground relief shadows for text and emotes.
+
 Sibling to SketchyChat: same Chatbus boundary (Chatbus owns transport,
 normalization and emotes; KnitChat owns rendering), different material.
 No experimental HTML-in-Canvas: each message is painted to an offscreen
@@ -45,16 +50,23 @@ any overlay (never include it in OBS).
 | `ttl` | seconds before a message unravels (0 = keep) | 45 |
 | `width` | overlay width in px | 440 |
 | `motion` | `auto`, `full`, or `reduce` (skip knit/unravel animation) | `auto` |
-| `font` | body text size in px | 19.5 |
-| `gauge` | stitch width in px (chunkiness) | 3.0 (clamped to 19% of font) |
+| `font` | body text size in px (13–30) | 20 |
+| `gauge` | stitch width in px (2–7; capped at 19% of font size, minimum 2) | 3 |
 | `knit` / `unravel` | knit-in / unravel time in ms | 900 / 1100 |
-| `yarn` | `per-user` or one colourway for everyone (`cream-navy`, `navy-cream`, `red-cream`, `green-cream`) | `per-user` |
+| `yarn` | `per-user` or one of the 30 [colourway IDs](src/yarn.ts), e.g. `cream-navy`, `oat-espresso`, `sage-forest`, `indigo-gold` | `per-user` |
+| `stitch` | `stockinette`, `garter`, `seed`, or `rib` | `stockinette` |
+| `emoteSnap` | `colourwork` preserves expanded dye colours; `yarn` uses the swatch’s three yarns | `colourwork` |
+| `emoteScale` | inline emote size multiplier (0.5–3) | 1 |
 | `bg` | backdrop: `transparent`, `cream`, `navy`, `red`, `green` | `transparent` |
 | `needles` | `0` hides needles, trailing yarn and yarn ball | on |
 | `bands` | `0` hides fair-isle mod/sub bands | on |
 | `time` | `1` shows timestamps | off |
 | `align` | newest swatch at `bottom` or `top` | `bottom` |
 | `panel` | `1` opens the pattern book over the overlay | off |
+
+The source of truth for values, ranges, and defaults is [`CONFIG_SCHEMA`](src/config.ts).
+For example, `?demo=1&yarn=teal-cream&stitch=garter&emoteScale=1.5`
+shows an enlarged-emote garter pattern without any live chat connection.
 
 ## Scripts
 
